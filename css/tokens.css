@@ -1,0 +1,103 @@
+/* Variables de diseño. Paleta tomada del escudo: azul #0b4584 y amarillo #f9e306.
+   El amarillo NO se usa como color de texto sobre fondo claro (contraste 1,3:1): solo como acento sobre azul o como relleno con texto azul oscuro.
+   Orden de capas: lo que se declara después gana a lo anterior. */
+@layer tokens, base, componentes, vistas;
+
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* Marca */
+    --azul-900: #07294f;
+    --azul-700: #0b4584;
+    --amarillo: #f9e306;
+    --cabecera: linear-gradient(135deg, #07294f, #0b4584);
+
+    /* Tema claro */
+    --fondo: #f4f7fb;
+    --superficie: #ffffff;
+    --superficie-2: #eaf0f8;
+    --hoja-pdf: #ffffff; /* el papel de una partitura es blanco también en tema oscuro */
+    --texto: #14213a;
+    --suave: #556074;
+    --borde: #d5deea;
+    --primario: #0b4584;
+    --primario-hover: #0a3a70;
+    --sobre-primario: #ffffff;
+    --enlace: #0b4584;
+    --peligro: #b3261e;
+    --peligro-texto: #b3261e; /* peligro usado como color de texto/borde sobre la superficie */
+    --foco: #1a6ed8;
+    --aviso-fondo: #fff8cc;
+    --aviso-borde: #d9c400;
+    --ok-fondo: #e6f4ea;
+    --ok-borde: #8fc9a0;
+    --ok-texto: #1b5e30;
+    --error-fondo: #fdeceb;
+    --error-borde: #e8a39e;
+    --error-texto: #8c1d18;
+    --sombra: 0 1px 2px rgb(7 41 79 / .08), 0 4px 14px rgb(7 41 79 / .08);
+
+    /* Forma y espacio */
+    --radio: 12px;
+    --radio-s: 8px;
+    --tap: 44px; /* tamaño mínimo de zona táctil */
+    --e1: .25rem; --e2: .5rem; --e3: .75rem; --e4: 1rem; --e5: 1.5rem; --e6: 2rem; --e8: 3rem;
+
+    --fuente: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  /* Tema oscuro: el del sistema, salvo que la persona haya elegido claro */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-tema="claro"]) {
+      color-scheme: dark;
+      --fondo: #0b1424;
+      --superficie: #13213a;
+      --superficie-2: #1a2b49;
+      --texto: #e9eff8;
+      --suave: #9db0cc;
+      --borde: #263a5c;
+      --primario: #2a67bd;
+      --primario-hover: #3577d1;
+      --enlace: #8fbaf3;
+      --peligro: #c5382f;
+      --peligro-texto: #ff8a80;
+      --foco: #f9e306;
+      --aviso-fondo: #3a3510;
+      --aviso-borde: #8a7d12;
+      --ok-fondo: #12301e;
+      --ok-borde: #2f7a49;
+      --ok-texto: #8fe0aa;
+      --error-fondo: #3d1816;
+      --error-borde: #8a2f29;
+      --error-texto: #ffb4ab;
+      --sombra: 0 1px 2px rgb(0 0 0 / .4), 0 4px 14px rgb(0 0 0 / .3);
+    }
+  }
+
+  /* Tema oscuro elegido a mano (botón de la cabecera) */
+  :root[data-tema="oscuro"] {
+    color-scheme: dark;
+    --fondo: #0b1424;
+    --superficie: #13213a;
+    --superficie-2: #1a2b49;
+    --texto: #e9eff8;
+    --suave: #9db0cc;
+    --borde: #263a5c;
+    --primario: #2a67bd;
+    --primario-hover: #3577d1;
+    --enlace: #8fbaf3;
+    --peligro: #c5382f;
+    --peligro-texto: #ff8a80;
+    --foco: #f9e306;
+    --aviso-fondo: #3a3510;
+    --aviso-borde: #8a7d12;
+    --ok-fondo: #12301e;
+    --ok-borde: #2f7a49;
+    --ok-texto: #8fe0aa;
+    --error-fondo: #3d1816;
+    --error-borde: #8a2f29;
+    --error-texto: #ffb4ab;
+    --sombra: 0 1px 2px rgb(0 0 0 / .4), 0 4px 14px rgb(0 0 0 / .3);
+  }
+}

@@ -1,0 +1,59 @@
+/* Maquetación de pantallas: contenedor, rejilla de Inicio, inicio de sesión y animación de entrada. */
+@layer vistas {
+  .caja {
+    max-width: 56rem; margin: 0 auto;
+    padding: var(--e4) max(var(--e4), env(safe-area-inset-right)) var(--e8) max(var(--e4), env(safe-area-inset-left));
+  }
+
+  /* Móvil: 2 columnas. En pantallas más anchas, tantas como quepan */
+  .rejilla { display: grid; gap: var(--e3); grid-template-columns: repeat(2, 1fr); margin-top: var(--e3); }
+  @media (min-width: 700px) {
+    .rejilla { gap: var(--e4); grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); }
+  }
+
+  /* Inicio de sesión */
+  #login {
+    max-width: 26rem; margin: var(--e5) auto var(--e3); padding: var(--e5);
+    background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); box-shadow: var(--sombra);
+  }
+  /* color-scheme claro: si no, en tema oscuro el iframe de Google se pinta con fondo blanco y recortado */
+  #gbtn { display: flex; justify-content: center; min-height: var(--tap); color-scheme: light; }
+  .sep { display: flex; align-items: center; gap: var(--e3); margin: var(--e4) 0; color: var(--suave); font-size: .9rem; }
+  .sep::before, .sep::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
+  .formclave .accion { width: 100%; margin: var(--e2) 0 0; }
+  #contenido > .formclave { max-width: 26rem; }
+
+  /* Entrada suave de cada pantalla */
+  #contenido > * { animation: entra .25s ease-out both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(6px); } }
+
+  /* Si el navegador anima el cambio de pantalla por sí mismo (View Transitions), no se duplica la animación */
+  html.con-vt #contenido > * { animation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+}
+
+@layer vistas {
+  /* Asistencia */
+  .acto-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3);
+    padding: var(--e3); margin-bottom: var(--e2); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-s); }
+  .acto-fila .info { flex: 1 1 14rem; min-width: 0; }
+  .acto-fila .info strong { display: block; }
+  .acto-fila .info small { color: var(--suave); }
+  .acto-fila.anulado { opacity: .55; }
+  .acto-fila .botones { display: flex; gap: var(--e2); flex-wrap: wrap; }
+  .estado { padding: 2px var(--e2); border-radius: 999px; font-size: .8rem; font-weight: 700; border: 1px solid var(--borde); white-space: nowrap; }
+  .estado.asistio { background: var(--ok-fondo); border-color: var(--ok-borde); color: var(--ok-texto); }
+  .estado.corroborar { background: var(--aviso-fondo); border-color: var(--aviso-borde); color: var(--texto); }
+  .estado.no { background: var(--superficie-2); color: var(--suave); }
+  .menu-admin { display: flex; flex-wrap: wrap; gap: var(--e2); margin: var(--e3) 0; }
+  .nuevo-acto { display: grid; gap: var(--e2); max-width: 30rem; margin: var(--e3) 0; }
+  .nuevo-acto label { display: grid; gap: var(--e1); font-size: .9rem; color: var(--suave); }
+  .persona-fila { display: flex; align-items: center; gap: var(--e3); min-height: var(--tap); padding: var(--e1) var(--e3); margin-bottom: var(--e1);
+    background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-s); cursor: pointer; }
+  .persona-fila .info { flex: 1; min-width: 0; }
+  .persona-fila small { display: block; color: var(--suave); }
+  .persona-fila input[type="checkbox"] { flex: none; }
+  .resumen { width: 100%; border-collapse: collapse; margin-top: var(--e3); }
+  .resumen th, .resumen td { text-align: left; padding: var(--e2); border-bottom: 1px solid var(--borde); }
+  .resumen td.num, .resumen th.num { text-align: right; white-space: nowrap; }
+}

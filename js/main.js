@@ -1,0 +1,22 @@
+// Punto de entrada: conecta las pantallas con el router y arranca la sesión.
+import { iniciarRouter, registrarVistas } from "./router.js";
+import { iniciarSesionModulo, googleListo } from "./sesion.js";
+import { iniciarTema } from "./tema.js";
+import { icono } from "./iconos.js";
+import { $ } from "./util.js";
+import { pintarInicio } from "./vistas/inicio.js";
+import { pintarLista } from "./vistas/lista.js";
+import { pintarActos, pintarDiscrepancias, pintarResumen } from "./vistas/admin.js";
+
+registrarVistas({ inicio: pintarInicio, lista: pintarLista, actos: pintarActos, discrepancias: pintarDiscrepancias, resumen: pintarResumen });
+iniciarRouter();
+$("salir").prepend(icono("salir"));
+iniciarTema();
+if (document.startViewTransition) document.documentElement.classList.add("con-vt");
+iniciarSesionModulo();
+
+const gsi = document.createElement("script");
+gsi.src = "https://accounts.google.com/gsi/client";
+gsi.async = true;
+gsi.onload = googleListo;
+document.head.append(gsi);

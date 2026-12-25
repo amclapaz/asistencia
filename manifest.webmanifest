@@ -1,0 +1,16 @@
+{
+  "name": "Asistencia · AMC Ntra. Sra. de la Paz",
+  "short_name": "Asistencia",
+  "description": "Asistencia a actos de la Asociación Músico Cultural Ntra. Sra. de la Paz de Marmolejo.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#07294f",
+  "background_color": "#07294f",
+  "icons": [
+    { "src": "img/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

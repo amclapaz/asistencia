@@ -1,0 +1,46 @@
+/* Reglas globales: reinicio, tipografía, foco y accesibilidad. */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-family: var(--fuente);
+    font-size: 1rem;
+    line-height: 1.5;
+    background: var(--fondo);
+    color: var(--texto);
+  }
+
+  /* Sin esto, los elementos con display propio (flex, grid) ignorarían el atributo hidden */
+  [hidden] { display: none !important; }
+
+  h1 { font-size: clamp(1.4rem, 1.15rem + 1.2vw, 1.9rem); line-height: 1.2; margin: var(--e4) 0 var(--e3); }
+  h2 { font-size: clamp(1.15rem, 1.05rem + .5vw, 1.35rem); line-height: 1.25; margin: var(--e4) 0 var(--e2); }
+  p { margin: 0 0 var(--e3); }
+  a { color: var(--enlace); }
+  img { max-width: 100%; }
+
+  :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+
+  /* Solo para lectores de pantalla (etiquetas que no se ven) */
+  .sr {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  .nota { color: var(--suave); font-size: .9rem; overflow-wrap: anywhere; }
+
+  #estado { margin: var(--e3) 0; }
+  #estado:empty { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

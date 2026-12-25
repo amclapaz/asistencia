@@ -1,0 +1,23 @@
+# Asistencia a actos · AMC Ntra. Sra. de la Paz
+
+Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, módulos ES sin compilar) + Google Apps Script.
+**Este repositorio es público: no contiene correos, ids de hojas ni claves.** Los datos viven solo en la hoja «Asistencia» (acceso restringido a administradores).
+
+## Reglas
+- Cada músico tiene dos marcas por acto: la suya («Estoy aquí») y la del administrador/responsable.
+- Estado: ambas = asistió · una sola = por corroborar · ninguna = no asistió. La decisión del administrador prevalece y se guarda aparte.
+- La identidad sale siempre de la sesión del servidor. Un músico solo marca la suya y solo ve la suya.
+- Nada se borra: la pestaña `Historial` guarda quién cambió qué y cuándo.
+
+## Puesta en marcha (una vez)
+1. Crear una hoja de cálculo nueva «Asistencia», compartida solo con los administradores.
+2. Extensiones > Apps Script: pegar `servidor/Codigo.gs`. En Configuración del proyecto > Propiedades del script, añadir `PARTITURAS_ID` (id de la hoja «Partituras»).
+   Opcional: `MARGEN_ANTES_MIN` (60) y `MARGEN_DESPUES_H` (6).
+3. Ejecutar `autorizar()` y luego `inicializar()` (crea Actos, Asistencias, Historial, Responsables y el secreto de sesión).
+4. Implementar > Nueva implementación > Aplicación web (ejecutar como yo; acceso: cualquiera). Copiar la URL `/exec` en `config.js` (`API_URL`).
+   Tras cambiar el código, publicar VERSIÓN NUEVA (la URL no cambia).
+5. En la consola de Google Cloud, el cliente OAuth ya admite el origen `https://amclapaz.github.io` (el mismo de la plataforma de partituras).
+6. Responsables de lista (opcional): añadir su correo y nombre en la pestaña `Responsables`.
+
+## Estructura
+`index.html` · `config.js` · `css/` (capas tokens/base/componentes/vistas) · `js/` (`main`, `sesion`, `api`, `router`, `estado`, `util`, `vistas/{inicio,lista,admin}`) · `servidor/Codigo.gs`.
