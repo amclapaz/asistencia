@@ -1,7 +1,7 @@
 // Navegación: el estado de cada pantalla vive en history.state, así que "atrás" del móvil funciona.
 // Las pantallas se registran desde main.js (así este módulo no depende de ninguna vista).
 // Si el navegador lo permite (View Transitions API), el cambio de pantalla se anima con un fundido suave.
-import { $, estado, crear } from "./util.js";
+import { $, estado, crear, huella } from "./util.js";
 import { pedir, recordado, recordar } from "./api.js";
 import { S } from "./estado.js";
 
@@ -29,10 +29,38 @@ function colocar(f = pendiente) {
 }
 const recordarSitio = () => memoria.set(actual().id || "inicio", foto());
 
+// ---------- Direcciones: #/actos, #/lista/<acto>, #/ficha/<huella>… ----------
+const inicioUrl = () => location.pathname + location.search;
+
+export function direccion(ruta) {
+  if (!ruta.v || ruta.v === "inicio") return inicioUrl();
+  const dato = ruta.v === "lista" ? ruta.acto : ruta.v === "ficha" ? ruta.huella || huella(ruta.persona) : "";
+  return "#/" + ruta.v + (dato ? "/" + encodeURIComponent(dato) : "");
+}
+
+function leerDireccion() {
+  const [, v, dato] = location.hash.match(/^#\/([a-z]+)(?:\/([^/]+))?$/) || [];
+  if (!v || v === "inicio" || !vistas[v]) return null;
+  if (v === "lista") return dato ? { v, acto: decodeURIComponent(dato) } : null;
+  if (v === "ficha") return dato ? { v, huella: decodeURIComponent(dato) } : null;
+  return { v };
+}
+
+/** Pinta lo que pida la entrada actual o, si se llega por un enlace, la dirección. */
+export function arrancar() {
+  if (actual().v) return pintar(actual());
+  const ruta = leerDireccion();
+  history.replaceState({}, "", inicioUrl());
+  if (!ruta) return pintar({});
+  // Inicio queda debajo, para que «atrás» no saque de la web
+  history.pushState({ ...ruta, id: String(++ultimoId), nivel: 1, desde: "inicio" }, "", direccion(ruta));
+  return pintar(history.state);
+}
+
 export function ir(ruta) {
   recordarSitio();
   const e = actual();
-  history.pushState({ ...ruta, id: String(++ultimoId), nivel: (e.nivel || 0) + 1, desde: e.v || "inicio" }, "");
+  history.pushState({ ...ruta, id: String(++ultimoId), nivel: (e.nivel || 0) + 1, desde: e.v || "inicio" }, "", direccion(ruta));
   pendiente = null;
   window.scrollTo(0, 0);
   pintar(history.state);
@@ -45,7 +73,7 @@ function irApartado(v) {
   if (v === "inicio") { history.go(-(e.nivel || 1)); return; }
   if (e.nivel !== 1) { ir({ v }); return; }
   recordarSitio();
-  history.replaceState({ v, id: String(++ultimoId), nivel: 1, desde: "inicio" }, "");
+  history.replaceState({ v, id: String(++ultimoId), nivel: 1, desde: "inicio" }, "", direccion({ v }));
   pendiente = null;
   window.scrollTo(0, 0);
   pintar(history.state);
@@ -56,6 +84,12 @@ export function recargar() { pendiente = foto(); pintar(actual()); }
 
 export function olvidarSitios() { memoria.clear(); pendiente = null; }
 
+/** Muestra el error y quita las barras de carga, si las había. */
+export function fallo(texto) {
+  $("contenido").querySelectorAll(".esqueleto").forEach(e => e.remove());
+  estado(texto, "error");
+}
+
 // ---------- Consultas: primero lo último visto, después lo que diga el servidor ----------
 const sinReloj = d => JSON.stringify({ ...d, ahora: 0, sesion: 0 });
 
@@ -64,7 +98,7 @@ export async function consultar(datos, mio, mostrar, inicial) {
   if (previo) { mostrar(previo); colocar(); }
   let r;
   try { r = await pedir(datos); }
-  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
+  catch (e) { if (mio === S.turno) fallo(e.message); return; }
   if (mio !== S.turno) return;
   recordar(datos, r);
   // Sin cambios no se repinta; tampoco mientras se está escribiendo, para no borrar lo escrito
@@ -129,6 +163,7 @@ export function iniciarRouter() {
   window.onpopstate = e => {
     if (document.documentElement.dataset.visor) return; // el visor de PDF se cierra solo con «atrás»
     if (!S.sesion) return;
+    if (!e.state && location.hash) { arrancar(); return; } // dirección escrita o pegada a mano
     pendiente = memoria.get((e.state || {}).id || "inicio") || null;
     pintar(e.state || {});
   };

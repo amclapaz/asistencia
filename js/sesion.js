@@ -3,7 +3,7 @@
 import { $, estado } from "./util.js";
 import { S } from "./estado.js";
 import { llamar, ganchos, olvidarConsultas } from "./api.js";
-import { pintar, pintarBarra, olvidarSitios } from "./router.js";
+import { arrancar, pintarBarra, olvidarSitios } from "./router.js";
 
 const GUARDA = "asistencia.sesion";
 // La plataforma de partituras guarda su sesión en sessionStorage, y las dos webs comparten origen (amclapaz.github.io):
@@ -56,6 +56,7 @@ function cerrarLocal() {
 function salir() {
   if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
   cerrarLocal();
+  history.replaceState({}, "", location.pathname + location.search); // quien entre después empieza en Inicio
   // «Salir» cierra también partituras
   try { sessionStorage.removeItem(GUARDA_PARTITURAS); sessionStorage.removeItem(NO_COMPARTIR); } catch (e) {}
   mostrarLogin(true);
@@ -77,7 +78,7 @@ function entrar(json) {
   $("salir").hidden = false;
   estado();
   history.replaceState({}, "");
-  pintar({});
+  arrancar(); // si se llegó por un enlace, a esa pantalla
 }
 
 async function alEntrarConGoogle(respuesta) {
@@ -129,5 +130,5 @@ export function iniciarSesionModulo() {
   S.sesion = previo.sesion; S.correo = previo.correo; S.datos = previo.datos || null;
   $("login").hidden = true;
   $("salir").hidden = false;
-  pintar(history.state || {});
+  arrancar();
 }

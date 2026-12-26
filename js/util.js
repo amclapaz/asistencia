@@ -34,6 +34,13 @@ export function campo(placeholder, etiqueta) {
   return i;
 }
 
+/** Identificador corto de un músico para la dirección, para que su correo no viaje en los enlaces. */
+export function huella(texto) {
+  let h = 0x811c9dc5;
+  for (const c of texto) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0;
+  return h.toString(36);
+}
+
 export const normalizar = t => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 

@@ -1,8 +1,9 @@
 // Lista de un acto: una casilla por músico convocado (marca del administrador o responsable), agrupados por instrumento.
 // La casilla responde al instante y se guarda en segundo plano, de una en una.
-import { crear, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
+import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
 import { S } from "../estado.js";
 import { llamar, pedir } from "../api.js";
+import { fallo } from "../router.js";
 
 let cola = Promise.resolve(), pendientes = 0;
 window.addEventListener("beforeunload", e => { if (pendientes) e.preventDefault(); });
@@ -13,10 +14,15 @@ export async function pintarLista(c, mio, ruta) {
   try {
     await cola; // lo que aún se esté guardando, antes de volver a leer
     r = await pedir({ accion: "lista", acto: ruta.acto });
-  } catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
+  } catch (e) { if (mio === S.turno) fallo(e.message); return; }
   if (mio !== S.turno) return;
   c.replaceChildren(botonAtras());
-  c.append(crear("h1", r.acto.nombre), crear("p", fechaHora(r.acto.ini), "nota"));
+  const copiar = boton("Copiar enlace", "accion gris");
+  copiar.onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); estado("Enlace copiado.", "ok"); }
+    catch (e) { estado("No se ha podido copiar. El enlace es: " + location.href, "info"); }
+  };
+  c.append(crear("h1", r.acto.nombre), crear("p", fechaHora(r.acto.ini), "nota"), copiar);
 
   const buscador = campo("Buscar músico…", "Buscar músico");
   buscador.type = "search";
