@@ -56,4 +56,9 @@
   .resumen { width: 100%; border-collapse: collapse; margin-top: var(--e3); }
   .resumen th, .resumen td { text-align: left; padding: var(--e2); border-bottom: 1px solid var(--borde); }
   .resumen td.num, .resumen th.num { text-align: right; white-space: nowrap; }
+  .enlace-fila { border: 0; background: none; padding: var(--e1) 0; min-height: var(--tap); font: inherit; font-weight: 600; color: var(--enlace); text-align: left; text-decoration: underline; cursor: pointer; }
+  .acto-fila .detalle { display: grid; gap: 2px; margin-top: var(--e1); }
+  .historial { margin: var(--e2) 0; }
+  .historial summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; }
+  .historial p { margin: var(--e1) 0; }
 }

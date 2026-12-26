@@ -6,9 +6,9 @@ import { icono } from "./iconos.js";
 import { $ } from "./util.js";
 import { pintarInicio } from "./vistas/inicio.js";
 import { pintarLista } from "./vistas/lista.js";
-import { pintarActos, pintarDiscrepancias, pintarResumen } from "./vistas/admin.js";
+import { pintarActos, pintarDiscrepancias, pintarResumen, pintarFicha } from "./vistas/admin.js";
 
-registrarVistas({ inicio: pintarInicio, lista: pintarLista, actos: pintarActos, discrepancias: pintarDiscrepancias, resumen: pintarResumen });
+registrarVistas({ inicio: pintarInicio, lista: pintarLista, actos: pintarActos, discrepancias: pintarDiscrepancias, resumen: pintarResumen, ficha: pintarFicha });
 iniciarRouter();
 $("salir").prepend(icono("salir"));
 iniciarTema();

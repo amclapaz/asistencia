@@ -91,7 +91,7 @@ export async function pintarResumen(c, mio) {
   catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
   if (mio !== S.turno) return;
   c.replaceChildren(botonAtras("Inicio"), crear("h1", "Resumen de asistencia"));
-  c.append(crear("p", r.actos + " actos ya celebrados. Solo cuentan los actos a los que cada persona estaba convocada.", "nota"));
+  c.append(crear("p", r.actos + " actos ya celebrados. Solo cuentan los actos a los que cada persona estaba convocada. Pulsa un nombre para ver su ficha.", "nota"));
   const t = crear("table", "", "resumen");
   const cab = crear("tr");
   [["Músico", ""], ["Asistidos", "num"], ["Convocados", "num"], ["%", "num"], ["Por corroborar", "num"]].forEach(([h, cl]) => cab.append(crear("th", h, cl)));
@@ -99,9 +99,73 @@ export async function pintarResumen(c, mio) {
   r.filas.forEach(f => {
     const tr = crear("tr");
     const pct = f.convocados ? Math.round(100 * f.asistidos / f.convocados) + " %" : "—";
-    const n = crear("td", f.nombre); n.append(crear("small", " " + f.instrumentos, "nota"));
+    const n = crear("td");
+    const ver = crear("button", f.nombre, "enlace-fila");
+    ver.type = "button";
+    ver.onclick = () => ir({ v: "ficha", persona: f.persona });
+    n.append(ver, crear("small", " " + f.instrumentos, "nota"));
     tr.append(n, crear("td", String(f.asistidos), "num"), crear("td", String(f.convocados), "num"), crear("td", pct, "num"), crear("td", f.porCorroborar ? String(f.porCorroborar) : "", "num"));
     t.append(tr);
   });
   c.append(t);
+}
+
+// ---------- Ficha de un músico: todos sus actos con el detalle, y su historial de cambios ----------
+const hora = t => new Date(t).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export async function pintarFicha(c, mio, ruta) {
+  c.append(botonAtras("Resumen"), esqueleto(4));
+  let r;
+  try { r = await pedir({ accion: "ficha", persona: ruta.persona }); }
+  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
+  if (mio !== S.turno) return;
+  c.replaceChildren(botonAtras("Resumen"), crear("h1", r.persona.nombre));
+  c.append(crear("p", r.persona.instrumentos + " · " + r.persona.correo, "nota"));
+
+  const t = r.totales;
+  const pct = t.convocados ? Math.round(100 * t.asistio / t.convocados) + " %" : "—";
+  c.append(crear("p", "Asistió a " + t.asistio + " de " + t.convocados + " actos (" + pct + ") · por corroborar: " + t.corroborar + " · no asistió: " + t.no + ". Los actos anulados y los que aún no han empezado no cuentan.", "msg info"));
+
+  // Filtro por estado
+  const filtro = crear("select");
+  filtro.setAttribute("aria-label", "Filtrar por estado");
+  [["", "Todos los actos"], ["asistio", "Asistió"], ["corroborar", "Por corroborar"], ["no", "No asistió"]].forEach(([v, tx]) => { const o = crear("option", tx); o.value = v; filtro.append(o); });
+  c.append(filtro);
+
+  const caja = crear("div");
+  c.append(caja);
+  const pintarFilas = () => {
+    caja.replaceChildren();
+    const lista = r.filas.filter(f => !filtro.value || f.estado === filtro.value);
+    if (!lista.length) caja.append(crear("p", "No hay actos con ese filtro.", "nota"));
+    lista.forEach(f => caja.append(filaFicha(f)));
+  };
+  filtro.onchange = pintarFilas;
+  pintarFilas();
+
+  c.append(crear("h2", "Historial de cambios"));
+  if (!r.cambios.length) c.append(crear("p", "Sin cambios registrados.", "nota"));
+  else {
+    const d = crear("details", "", "historial");
+    d.append(crear("summary", r.cambios.length + " cambios (los más recientes primero)"));
+    r.cambios.forEach(x => d.append(crear("p", hora(x.fecha) + " · " + x.quien + " · " + x.acto + " · " + x.campo + ": " + x.valor + (x.nota ? " (" + x.nota + ")" : ""), "nota")));
+    c.append(d);
+  }
+}
+
+function filaFicha(f) {
+  const fila = crear("div", "", "acto-fila" + (f.anulado ? " anulado" : ""));
+  const info = crear("div", "", "info");
+  info.append(crear("strong", f.nombre + (f.anulado ? " (anulado)" : f.futuro ? " (aún no ha empezado)" : "")), crear("small", fechaHora(f.ini)));
+  const det = crear("div", "", "detalle");
+  det.append(
+    crear("small", "Músico: " + (f.musico ? "marcó " + hora(f.musico) : "no marcó")),
+    crear("small", "Administración: " + (f.admin ? "marcó " + f.adminQuien + " · " + hora(f.admin) : "no marcó")));
+  if (f.decision) det.append(crear("small", "Decisión final: " + (f.decision === "SI" ? "asistió" : "no asistió") + " (" + f.decidio + ", " + hora(f.decidioHora) + ")" + (f.nota ? " · " + f.nota : "")));
+  info.append(det);
+  const bt = crear("div", "", "botones");
+  bt.append(insigniaEstado(f.estado));
+  if (!f.anulado) { const b = boton("Ver lista", "peque"); b.onclick = () => ir({ v: "lista", acto: f.acto }); bt.append(b); }
+  fila.append(info, bt);
+  return fila;
 }
