@@ -1,6 +1,7 @@
 // Inicio: lo que ve cada persona según su papel (músico, responsable de lista, administrador).
 import { crear, boton, esqueleto, estado, fechaHora, insigniaEstado } from "../util.js";
 import { S } from "../estado.js";
+import { icono } from "../iconos.js";
 import { pedir } from "../api.js";
 import { ir } from "../router.js";
 import { guardarDatos } from "../sesion.js";
@@ -19,6 +20,7 @@ export async function pintarInicio(c, mio) {
 
 function dibujar(c, d) {
   c.append(crear("h1", "Hola, " + d.nombre.split(" ")[0]));
+  if (d.musico || d.admin) c.append(enlacePartituras());
 
   if (d.admin || d.responsable) {
     c.append(crear("h2", "Pasar lista"));
@@ -38,6 +40,14 @@ function dibujar(c, d) {
     if (!d.mis.length) c.append(crear("p", "No tienes actos convocados.", "nota"));
     d.mis.forEach(a => c.append(miActo(a, c)));
   }
+}
+
+// Vuelta a la plataforma de partituras (misma pestaña: comparten la sesión). Ruta relativa para que también sirva en local.
+function enlacePartituras() {
+  const a = crear("a", "", "accion gris");
+  a.href = "../plataforma/";
+  a.append(icono("archivo"), crear("span", "Partituras", "txt"));
+  return a;
 }
 
 function filaActo(a, d) {

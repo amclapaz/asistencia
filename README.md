@@ -29,7 +29,9 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
   Con usuario y contraseña se entra desde cualquier origen.
 - La web local usa el servidor y la hoja REALES. En pruebas, crear un acto «Prueba» y anularlo después.
   Un cambio en `servidor/Codigo.gs` afecta a producción en cuanto se publica versión nueva en Apps Script, aunque la web siga en `develop`.
-- Desde la plataforma de partituras se llega aquí con el botón «Asistencia a actos». Las dos webs comparten origen (`amclapaz.github.io`), así que esta lee la sesión que partituras guarda en `sessionStorage` (`partituras.sesion`) y el servidor la valida con el secreto común. Tras «Salir», o si el servidor la rechaza, no se vuelve a usar en esa pestaña. Solo funciona en la misma pestaña (no en una nueva).
+- Las dos webs comparten origen (`amclapaz.github.io`) y sesión (`sessionStorage`): se pasa de una a otra con «Asistencia a actos» y «Partituras» sin volver a entrar, se haya iniciado sesión en cualquiera de las dos; «Salir» cierra ambas.
+  Si el servidor rechaza la sesión de partituras, asistencia no la vuelve a usar. Solo funciona en la misma pestaña (no en una nueva).
+  Para probarlo en local, arrancar el servidor en la carpeta que contiene `asistencia/` y `plataforma/` y abrir `http://localhost:8000/plataforma/`.
 
 ## Estructura
 `index.html` · `config.js` · `css/` (capas tokens/base/componentes/vistas) · `js/` (`main`, `sesion`, `api`, `router`, `estado`, `util`, `vistas/{inicio,lista,admin}`) · `servidor/Codigo.gs`.
