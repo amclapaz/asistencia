@@ -6,9 +6,13 @@ import { icono } from "./iconos.js";
 import { $ } from "./util.js";
 import { pintarInicio } from "./vistas/inicio.js";
 import { pintarLista } from "./vistas/lista.js";
-import { pintarActos, pintarDiscrepancias, pintarResumen } from "./vistas/admin.js";
+import { pintarActos, pintarDiscrepancias, pintarFicha } from "./vistas/admin.js";
+import { pintarResumen } from "./vistas/informes.js";
 
-registrarVistas({ inicio: pintarInicio, lista: pintarLista, actos: pintarActos, discrepancias: pintarDiscrepancias, resumen: pintarResumen });
+registrarVistas({ inicio: pintarInicio, lista: pintarLista, actos: pintarActos, discrepancias: pintarDiscrepancias, resumen: pintarResumen, ficha: pintarFicha });
+// Lo que se queda fijo al desplazarse (el contador de la lista) se coloca justo debajo de la cabecera
+const cabecera = document.querySelector(".cabecera");
+new ResizeObserver(() => document.documentElement.style.setProperty("--alto-cabecera", cabecera.offsetHeight + "px")).observe(cabecera);
 iniciarRouter();
 $("salir").prepend(icono("salir"));
 iniciarTema();

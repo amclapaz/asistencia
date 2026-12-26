@@ -34,6 +34,13 @@ export function campo(placeholder, etiqueta) {
   return i;
 }
 
+/** Identificador corto de un músico para la dirección, para que su correo no viaje en los enlaces. */
+export function huella(texto) {
+  let h = 0x811c9dc5;
+  for (const c of texto) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0;
+  return h.toString(36);
+}
+
 export const normalizar = t => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 
@@ -45,8 +52,10 @@ export function esqueleto(n = 4) {
   return d;
 }
 
-export function botonAtras(texto) {
-  const b = boton((texto || "Atrás").replace(/^‹\s*/, ""), "volver", "izquierda");
+const PANTALLAS = { inicio: "Inicio", actos: "Actos", discrepancias: "Por validar", resumen: "Resumen", lista: "Lista", ficha: "Ficha" };
+/** Lleva el nombre de la pantalla a la que de verdad se vuelve. */
+export function botonAtras() {
+  const b = boton(PANTALLAS[(history.state || {}).desde] || "Inicio", "volver", "izquierda");
   b.onclick = () => history.back();
   return b;
 }
@@ -57,5 +66,8 @@ export function fechaHora(t) {
   return d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 }
 
-export const ETIQUETA = { asistio: "Asistió", corroborar: "Por corroborar", no: "No asistió" };
+/** Ya terminó y nadie lo ha marcado como celebrado ni anulado: un administrador tiene que cerrarlo. */
+export const pendienteDeCerrar = a => !a.anulado && !a.celebrado && a.fin < Date.now();
+
+export const ETIQUETA = { asistio: "Asistió", corroborar: "Por validar", no: "No asistió" };
 export function insigniaEstado(estado) { return crear("span", ETIQUETA[estado] || estado, "estado " + estado); }

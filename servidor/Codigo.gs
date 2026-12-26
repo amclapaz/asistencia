@@ -8,22 +8,26 @@
  *   PARTITURAS_ID      id de la hoja "Partituras"                      (obligatoria)
  *   MARGEN_ANTES_MIN   minutos antes del inicio en que se puede marcar (opcional, 60)      <- PENDIENTE de decidir
  *   MARGEN_DESPUES_H   horas después del fin en que se puede marcar    (opcional, 6)       <- PENDIENTE de decidir
- *   SESION_SECRETO     lo crea inicializar()
+ *   SESION_SECRETO     DEBE SER IGUAL que en el servidor de partituras: así la sesión iniciada allí vale aquí (sin volver a entrar).
+ *                      Copiar el valor a mano de las propiedades del script de partituras. Si no existe, inicializar() crea uno propio
+ *                      (entonces cada web pide su propio inicio de sesión).
  *
  * Pestañas de esta hoja (las crea inicializar()):
- *   Actos         Id | Nombre | Inicio | Fin | Convoca | Creado por | Anulado
+ *   Actos         Id | Nombre | Inicio | Fin | Convoca | Creado por | Anulado | Tipo
  *   Asistencias   Acto | Correo | Marca músico | Marca admin | Marcó (admin) | Decisión | Decidió | Hora decisión | Nota
  *   Historial     Fecha | Quién | Acto | Persona | Campo | Valor | Nota        (solo se añade, nunca se borra)
  *   Responsables  Correo | Nombre  (pueden marcar la lista de un acto abierto, sin acceso al resto)
  *
- * Estado = f(marca del músico, marca del admin); la decisión del admin, si existe, prevalece.
+ * Estado: la marca del admin o responsable basta para «asistió»; solo la del músico queda «por corroborar».
+ * La decisión del admin, si existe, prevalece.
  */
 const CLIENT_ID = '4881905404-6kkjrscd81pip5os0rj33ofmi5bidb1a.apps.googleusercontent.com'; // público (también va en config.js)
 const SESION_HORAS = 12;
 const DEFECTO_ANTES_MIN = 60;
 const DEFECTO_DESPUES_H = 6;
+const TIPOS = ['Procesión', 'Concierto', 'Ensayo', 'Otro', 'Prueba']; // «Prueba» se puede eliminar aunque esté celebrado
 const CAB = {
-  Actos: ['Id', 'Nombre', 'Inicio', 'Fin', 'Convoca', 'Creado por', 'Anulado'],
+  Actos: ['Id', 'Nombre', 'Inicio', 'Fin', 'Convoca', 'Creado por', 'Anulado', 'Tipo'],
   Asistencias: ['Acto', 'Correo', 'Marca músico', 'Marca admin', 'Marcó (admin)', 'Decisión', 'Decidió', 'Hora decisión', 'Nota'],
   Historial: ['Fecha', 'Quién', 'Acto', 'Persona', 'Campo', 'Valor', 'Nota'],
   Responsables: ['Correo', 'Nombre']
@@ -35,7 +39,11 @@ function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
     let correo = '', sesionNueva = '';
-    if (p.sesion) { correo = datosSesion(p.sesion); }
+    if (p.sesion) {
+      const d = datosSesion(p.sesion);
+      if (d && d.d) return responder({ error: 'Tienes que cambiar tu contraseña temporal: hazlo una vez en la plataforma de partituras y vuelve a entrar.', caducada: true });
+      correo = d ? d.c : '';
+    }
     else if (p.token) { correo = verificarCorreo(p.token); if (correo) sesionNueva = crearSesion(correo); }
     else if (p.usuario) {
       const r = entrarConClave(p.usuario, p.clave);
@@ -49,9 +57,14 @@ function doPost(e) {
     if (!yo) return responder({ error: correo + ' no está dado de alta.' });
 
     if (p.accion) {
+      if (ESCRITURAS.indexOf(p.accion) === -1) return responder(accion(p, yo)); // las consultas no hacen cola
       const cerrojo = LockService.getScriptLock();
       cerrojo.waitLock(20000);
-      try { return responder(accion(p, yo)); } finally { cerrojo.releaseLock(); }
+      try {
+        const r = accion(p, yo);
+        SpreadsheetApp.flush(); // que quede escrito antes de dejar pasar al siguiente
+        return responder(r);
+      } finally { cerrojo.releaseLock(); }
     }
     return responder(inicio(yo, sesionNueva));
   } catch (err) {
@@ -69,16 +82,23 @@ function quienEs(correo) {
   return { correo: correo, nombre: String(nombre), musico: filas.length > 0, admin: !!admin, responsable: resp };
 }
 
+// Acciones que modifican la hoja: van de una en una
+const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'editarActo', 'anularActo', 'borrarActo', 'estadoActo', 'resolver'];
+
 function accion(p, yo) {
   switch (p.accion) {
     case 'marcar': return marcarPropia(p, yo);
     case 'lista': return listaActo(p, yo);
     case 'marcarLista': return marcarLista(p, yo);
     case 'crearActo': return soloAdmin(yo) || crearActo(p, yo);
+    case 'editarActo': return soloAdmin(yo) || editarActo(p, yo);
     case 'anularActo': return soloAdmin(yo) || anularActo(p, yo);
+    case 'borrarActo': return soloAdmin(yo) || borrarActo(p, yo);
+    case 'estadoActo': return soloAdmin(yo) || estadoActo(p, yo);
     case 'discrepancias': return soloAdmin(yo) || discrepancias();
     case 'resolver': return soloAdmin(yo) || resolver(p, yo);
     case 'resumen': return soloAdmin(yo) || resumen();
+    case 'ficha': return soloAdmin(yo) || ficha(p);
     default: return { error: 'Acción desconocida.' };
   }
 }
@@ -90,14 +110,16 @@ function soloAdmin(yo) { return yo.admin ? null : { error: 'Esta acción es solo
 function estadoDe(musico, admin, decision) {
   if (decision === 'SI') return 'asistio';
   if (decision === 'NO') return 'no';
-  if (musico && admin) return 'asistio';
-  if (musico || admin) return 'corroborar';
+  if (admin) return 'asistio';
+  if (musico) return 'corroborar';
   return 'no';
 }
 
+let _margenes = null; // las propiedades se leen una sola vez por petición: se consultan por cada acto
 function margenes() {
+  if (_margenes) return _margenes;
   const pr = PropertiesService.getScriptProperties();
-  return {
+  return _margenes = {
     antes: Number(pr.getProperty('MARGEN_ANTES_MIN')) || DEFECTO_ANTES_MIN,
     despues: Number(pr.getProperty('MARGEN_DESPUES_H')) || DEFECTO_DESPUES_H
   };
@@ -120,10 +142,11 @@ function musicosMapa() { // correo -> {nombre, instrumentos[]}
   return mapa;
 }
 
-function leerActos() {
-  return leerHoja('Actos').map(f => ({
+/** Los eliminados no existen para la aplicación; siguen en la hoja por si hubiera que recuperarlos. */
+function leerActos(conBorrados) {
+  return leerHoja('Actos').filter(f => conBorrados || clave(f[6]) !== 'borrado').map(f => ({
     id: String(f[0]), nombre: String(f[1]), ini: ms(f[2]), fin: ms(f[3]), convoca: String(f[4] || 'TODOS'),
-    creado: String(f[5] || ''), anulado: clave(f[6]) === 'si'
+    creado: String(f[5] || ''), anulado: clave(f[6]) === 'si', celebrado: clave(f[6]) === 'celebrado', tipo: String(f[7] || '')
   }));
 }
 
@@ -165,18 +188,21 @@ function inicio(yo, sesionNueva) {
     const persona = musicosMapa()[yo.correo];
     r.mis = actos.filter(a => !a.anulado && convoca(a, persona)).sort((a, b) => b.ini - a.ini).map(a => {
       const f = asist.find(x => x.acto === a.id && x.correo === yo.correo) || {};
-      return { id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, abierto: ventanaAbierta(a, ahora),
+      return { id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, abierto: ventanaAbierta(a, ahora), celebrado: a.celebrado,
         musico: f.musico || 0, estado: estadoDe(!!f.musico, !!f.admin, f.decision || '') };
     });
   }
   if (yo.admin || yo.responsable) {
     r.actos = actos.filter(a => yo.admin || ventanaAbierta(a, ahora)).sort((a, b) => b.ini - a.ini)
-      .map(a => ({ id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, convoca: a.convoca, anulado: a.anulado, abierto: ventanaAbierta(a, ahora) }));
+      .map(a => ({ id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, convoca: a.convoca, tipo: a.tipo, anulado: a.anulado, celebrado: a.celebrado, abierto: ventanaAbierta(a, ahora) }));
   }
   if (yo.admin) {
     const set = {};
     Object.values(musicosMapa()).forEach(p => p.instrumentos.forEach(i => { set[i] = true; }));
     r.instrumentos = Object.keys(set).sort(porClave);
+    const celebrados = {};
+    actos.forEach(a => { if (!a.anulado && a.ini <= ahora) celebrados[a.id] = true; });
+    r.discrepancias = asist.filter(f => celebrados[f.acto] && estadoDe(!!f.musico, !!f.admin, f.decision) === 'corroborar').length;
   }
   return r;
 }
@@ -249,7 +275,8 @@ function marcarLista(p, yo) {
 
 // ---------- Actos y discrepancias (solo administradores) ----------
 
-function crearActo(p, yo) {
+/** Valida los datos de un acto (alta o edición). */
+function datosActo(p) {
   const nombre = String(p.nombre || '').trim().slice(0, 80);
   if (!nombre) return { error: 'Escribe el nombre del acto.' };
   const tz = Session.getScriptTimeZone();
@@ -267,13 +294,75 @@ function crearActo(p, yo) {
     if (lista.some(i => !i)) return { error: 'Algún instrumento no existe.' };
     convocatoria = lista.join(';');
   }
+  return { nombre: nombre, ini: ini, fin: fin, convoca: convocatoria, tipo: TIPOS.indexOf(p.tipo) === -1 ? '' : p.tipo };
+}
+
+/** Pestaña Actos, con la cabecera «Tipo» que no tienen las hojas creadas antes. */
+function hojaActos() {
+  const h = hoja('Actos');
+  h.getRange(1, 8).setValue('Tipo');
+  return h;
+}
+
+function crearActo(p, yo) {
+  const d = datosActo(p);
+  if (d.error) return d;
   const id = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
-  hoja('Actos').appendRow([id, nombre, ini, fin, convocatoria, yo.correo, '']);
-  historial(yo.correo, id, '', 'acto creado', nombre, convocatoria);
+  hojaActos().appendRow([id, d.nombre, d.ini, d.fin, d.convoca, yo.correo, '', d.tipo]);
+  historial(yo.correo, id, '', 'acto creado', d.nombre, d.convoca);
   return { ok: true, id: id };
 }
 
+/** Cambia los datos de un acto. Las marcas ya hechas se conservan. */
+function editarActo(p, yo) {
+  const h = hojaActos();
+  const ids = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
+  const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === String(p.acto)) + 1; // 0 si no está
+  const acto = buscarActo(p.acto);
+  if (!fila || !acto) return { error: 'Ese acto no existe.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado ya no se puede editar. Solo se puede corregir su lista.' };
+  const d = datosActo(p);
+  if (d.error) return d;
+  h.getRange(fila, 2, 1, 4).setValues([[d.nombre, d.ini, d.fin, d.convoca]]);
+  h.getRange(fila, 8).setValue(d.tipo);
+  historial(yo.correo, String(p.acto), '', 'acto editado', d.nombre, d.convoca);
+  return { ok: true };
+}
+
+/** Quita el acto de la aplicación. No se borran filas: queda marcado como BORRADO y sus marcas se conservan en la hoja. */
+function borrarActo(p, yo) {
+  const acto = buscarActo(p.acto);
+  if (!acto) return { error: 'Ese acto no existe.' };
+  if (acto.celebrado && acto.tipo !== 'Prueba') return { error: 'Un acto celebrado no se puede eliminar.' };
+  ponerEstado(acto.id, 'BORRADO');
+  historial(yo.correo, acto.id, '', 'acto', 'ELIMINADO', acto.nombre);
+  return { ok: true };
+}
+
+/** La columna «Anulado» guarda el estado: vacío (programado), SI (anulado), CELEBRADO o BORRADO. */
+function ponerEstado(id, valor) {
+  const h = hoja('Actos');
+  const ids = h.getRange(1, 1, h.getLastRow(), 1).getValues();
+  const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === id) + 1;
+  h.getRange(fila, 7).setValue(valor);
+}
+
+function estadoActo(p, yo) {
+  const acto = buscarActo(p.acto);
+  if (!acto) return { error: 'Ese acto no existe.' };
+  const valores = { programado: '', celebrado: 'CELEBRADO', anulado: 'SI' };
+  if (!valores.hasOwnProperty(p.estado)) return { error: 'Estado desconocido.' };
+  if (p.estado === 'celebrado' && acto.ini > Date.now()) return { error: 'Todavía no ha empezado: no se puede marcar como celebrado.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado ya no cambia de estado.' };
+  ponerEstado(acto.id, valores[p.estado]);
+  historial(yo.correo, acto.id, '', 'acto', p.estado.toUpperCase(), acto.nombre);
+  return { ok: true };
+}
+
 function anularActo(p, yo) {
+  const acto = buscarActo(p.acto);
+  if (!acto) return { error: 'Ese acto no existe.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado no se puede anular.' };
   const h = hoja('Actos');
   const filas = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
   for (let i = 1; i < filas.length; i++) {
@@ -323,23 +412,72 @@ function resolver(p, yo) {
   return { ok: true, estado: estadoDe(!!a.musico, !!a.admin, a.decision) };
 }
 
+/** Detalle de cada acto marcado como celebrado (los demás no cuentan); la web calcula con él los totales y aplica los filtros. */
 function resumen() {
   const ahora = Date.now();
-  const m = musicosMapa();
-  const actos = leerActos().filter(a => !a.anulado && a.ini <= ahora);
-  const asist = leerAsist();
-  const filas = Object.values(m).map(per => {
-    let conv = 0, asistio = 0, porCorroborar = 0;
-    actos.forEach(a => {
+  const personas = Object.values(musicosMapa()).sort((a, b) => porClave(a.nombre, b.nombre));
+  const marcas = {};
+  leerAsist().forEach(x => { const k = x.acto + '|' + x.correo; if (!marcas[k]) marcas[k] = x; });
+  const letra = { asistio: 'A', corroborar: 'C', no: 'N' };
+  const actos = leerActos();
+  const sinCerrar = actos.filter(a => !a.anulado && !a.celebrado && a.fin < ahora).length;
+  const detalle = actos.filter(a => a.celebrado).sort((a, b) => b.ini - a.ini).map(a => {
+    const estados = {}; // posición en «personas» -> A, C o N (solo convocados)
+    personas.forEach((per, i) => {
       if (!convoca(a, per)) return;
-      conv++;
-      const f = asist.find(x => x.acto === a.id && x.correo === per.correo) || {};
-      const est = estadoDe(!!f.musico, !!f.admin, f.decision || '');
-      if (est === 'asistio') asistio++; else if (est === 'corroborar') porCorroborar++;
+      const f = marcas[a.id + '|' + per.correo] || {};
+      estados[i] = letra[estadoDe(!!f.musico, !!f.admin, f.decision || '')];
     });
-    return { persona: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', '), convocados: conv, asistidos: asistio, porCorroborar: porCorroborar };
-  }).sort((a, b) => porClave(a.nombre, b.nombre));
-  return { filas: filas, actos: actos.length };
+    return { id: a.id, nombre: a.nombre, ini: a.ini, tipo: a.tipo, estados: estados };
+  });
+  // «filas» y «actos» los sigue usando la web anterior mientras no se publique la nueva
+  const filas = personas.map((per, i) => {
+    const suyos = detalle.map(a => a.estados[i]).filter(e => e);
+    return { persona: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', '), convocados: suyos.length,
+      asistidos: suyos.filter(e => e === 'A').length, porCorroborar: suyos.filter(e => e === 'C').length };
+  });
+  return { filas: filas, actos: detalle.length, detalle: detalle, sinCerrar: sinCerrar,
+    personas: personas.map(p => ({ correo: p.correo, nombre: p.nombre, instrumentos: p.instrumentos })) };
+}
+
+/** Nombre legible de un correo (músico o administrador); si no se conoce, el propio correo. */
+let _nombres = null;
+function nombreDe(correo) {
+  if (!_nombres) {
+    _nombres = {};
+    leerPartituras('Admins').forEach(f => { _nombres[limpiar(f[0])] = String(f[1] || '').trim(); });
+    Object.values(musicosMapa()).forEach(m => { _nombres[m.correo] = m.nombre; });
+  }
+  const c = limpiar(correo);
+  return c ? (_nombres[c] || c) : '';
+}
+
+/** Ficha de un músico: todos sus actos con el detalle de cada marca y decisión, y su historial de cambios. */
+function ficha(p) {
+  const per = musicosMapa()[limpiar(p.persona)];
+  if (!per) return { error: 'Esa persona no existe.' };
+  const ahora = Date.now();
+  const actos = leerActos();
+  const asist = leerAsist().filter(x => x.correo === per.correo);
+  const filas = actos.filter(a => convoca(a, per)).sort((a, b) => b.ini - a.ini).map(a => {
+    const f = asist.find(x => x.acto === a.id) || {};
+    return { acto: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, anulado: a.anulado, celebrado: a.celebrado, futuro: a.ini > ahora,
+      estado: estadoDe(!!f.musico, !!f.admin, f.decision || ''),
+      musico: f.musico || 0, admin: f.admin || 0, adminQuien: nombreDe(f.adminQuien),
+      decision: f.decision || '', decidio: nombreDe(f.decidio), decidioHora: f.decidioHora || 0, nota: f.nota || '' };
+  });
+  const cuentan = filas.filter(f => f.celebrado);
+  const total = e => cuentan.filter(f => f.estado === e).length;
+  const nombreActo = {}; leerActos(true).forEach(a => { nombreActo[a.id] = a.nombre; });
+  const cambios = leerHoja('Historial').filter(r => limpiar(r[3]) === per.correo).map(r => ({
+    fecha: ms(r[0]), quien: nombreDe(r[1]), acto: nombreActo[String(r[2])] || String(r[2]),
+    campo: String(r[4]), valor: String(r[5]), nota: String(r[6] || '')
+  })).sort((a, b) => b.fecha - a.fecha).slice(0, 200);
+  return {
+    persona: { correo: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', ') },
+    totales: { convocados: cuentan.length, asistio: total('asistio'), corroborar: total('corroborar'), no: total('no') },
+    filas: filas, cambios: cambios
+  };
 }
 
 // ---------- Sesión propia (token firmado con HMAC) ----------
@@ -352,16 +490,18 @@ function secreto() {
 }
 function firmar(texto) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(texto, secreto())); }
 function crearSesion(correo) {
-  const carga = Utilities.base64EncodeWebSafe(JSON.stringify({ c: correo, e: Date.now() + SESION_HORAS * 3600000 }));
+  // Mismo formato que el servidor de partituras ({c, d, e}) para que las sesiones valgan en los dos
+  const carga = Utilities.base64EncodeWebSafe(JSON.stringify({ c: correo, d: 0, e: Date.now() + SESION_HORAS * 3600000 }));
   return carga + '.' + firmar(carga);
 }
+/** Devuelve {c: correo, d: 1 si debe cambiar la contraseña} o null si la sesión no es válida o ha caducado. */
 function datosSesion(s) {
   const partes = String(s || '').split('.');
-  if (partes.length !== 2 || firmar(partes[0]) !== partes[1]) return '';
+  if (partes.length !== 2 || firmar(partes[0]) !== partes[1]) return null;
   try {
     const d = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0])).getDataAsString());
-    return d.e > Date.now() ? limpiar(d.c) : '';
-  } catch (err) { return ''; }
+    return d.e > Date.now() ? { c: limpiar(d.c), d: d.d ? 1 : 0 } : null;
+  } catch (err) { return null; }
 }
 
 function verificarCorreo(token) {
@@ -408,7 +548,11 @@ let _libroP = null;
 function libroPartituras() { return _libroP || (_libroP = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('PARTITURAS_ID'))); }
 
 /** Filas (sin cabecera) de una pestaña de la hoja Partituras, todo como texto. Solo lectura. */
+const _partituras = {}; // se lee una vez por petición: no se vuelve a leer mientras se tiene el cerrojo
 function leerPartituras(nombre) {
+  return _partituras[nombre] || (_partituras[nombre] = leerPestana(nombre));
+}
+function leerPestana(nombre) {
   const h = libroPartituras().getSheetByName(nombre);
   if (!h || h.getLastRow() < 2) return [];
   return h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).getValues()

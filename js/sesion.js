@@ -2,29 +2,63 @@
 // La sesión la emite nuestro servidor y vive en sessionStorage: sobrevive a recargar y se borra al cerrar la pestaña o con "Salir".
 import { $, estado } from "./util.js";
 import { S } from "./estado.js";
-import { llamar, ganchos } from "./api.js";
-import { pintar } from "./router.js";
+import { llamar, ganchos, olvidarConsultas } from "./api.js";
+import { arrancar, pintarBarra, olvidarSitios } from "./router.js";
 
 const GUARDA = "asistencia.sesion";
+// La plataforma de partituras guarda su sesión en sessionStorage, y las dos webs comparten origen (amclapaz.github.io):
+// si hay sesión allí la usamos para no pedir otro login. Ojo: es la sesión TAL CUAL; el servidor la valida (mismo secreto).
+const GUARDA_PARTITURAS = "partituras.sesion";
+// Tras «Salir» (o si el servidor rechaza la sesión) no se vuelve a tomar la de partituras en esta pestaña
+const NO_COMPARTIR = "asistencia.noCompartir";
 
-function guardar() { try { sessionStorage.setItem(GUARDA, JSON.stringify({ sesion: S.sesion, correo: S.correo, datos: S.datos })); } catch (e) {} }
+function guardar() {
+  try { sessionStorage.setItem(GUARDA, JSON.stringify({ sesion: S.sesion, correo: S.correo, datos: S.datos })); } catch (e) {}
+  compartir();
+}
+
+/** Deja la sesión donde la busca partituras, para pasar allí sin volver a entrar. Si ya tiene esta misma, no se toca (guarda además su catálogo). */
+function compartir() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(GUARDA_PARTITURAS) || "null");
+    if (d && d.sesion === S.sesion) return;
+    sessionStorage.setItem(GUARDA_PARTITURAS, JSON.stringify({ sesion: S.sesion, correo: S.correo, admin: !!(S.datos && S.datos.admin) }));
+  } catch (e) {}
+}
 
 function recuperar() {
   try { const d = JSON.parse(sessionStorage.getItem(GUARDA) || "null"); if (d && d.sesion) return d; } catch (e) {}
   return null;
 }
 
+/** Sesión de la plataforma de partituras de esta pestaña, si la hay y no la hemos descartado. */
+function sesionDePartituras() {
+  try {
+    if (sessionStorage.getItem(NO_COMPARTIR)) return null;
+    const d = JSON.parse(sessionStorage.getItem(GUARDA_PARTITURAS) || "null");
+    if (d && typeof d.sesion === "string" && d.sesion) return { sesion: d.sesion, correo: d.correo || "" };
+  } catch (e) {}
+  return null;
+}
+
 function cerrarLocal() {
+  S.turno++; // lo que aún esté cargando no debe pintarse ni volver a guardar la sesión
   Object.assign(S, { sesion: "", correo: "", datos: null });
-  try { sessionStorage.removeItem(GUARDA); } catch (e) {}
+  try { sessionStorage.removeItem(GUARDA); sessionStorage.setItem(NO_COMPARTIR, "1"); } catch (e) {}
   $("salir").hidden = true;
   $("contenido").replaceChildren();
   history.replaceState({}, "");
+  olvidarConsultas(); // nada de lo visto queda para quien entre después
+  olvidarSitios();
+  pintarBarra();
 }
 
 function salir() {
   if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
   cerrarLocal();
+  history.replaceState({}, "", location.pathname + location.search); // quien entre después empieza en Inicio
+  // «Salir» cierra también partituras
+  try { sessionStorage.removeItem(GUARDA_PARTITURAS); sessionStorage.removeItem(NO_COMPARTIR); } catch (e) {}
   mostrarLogin(true);
 }
 
@@ -34,15 +68,17 @@ export function guardarDatos(json) {
   S.correo = json.correo;
   S.datos = json;
   guardar();
+  pintarBarra();
 }
 
 function entrar(json) {
+  try { sessionStorage.removeItem(NO_COMPARTIR); } catch (e) {} // quien entra aquí por su cuenta vuelve a poder compartir
   guardarDatos(json);
   $("login").hidden = true;
   $("salir").hidden = false;
   estado();
   history.replaceState({}, "");
-  pintar({});
+  arrancar(); // si se llegó por un enlace, a esa pantalla
 }
 
 async function alEntrarConGoogle(respuesta) {
@@ -85,10 +121,14 @@ export function iniciarSesionModulo() {
   ganchos.alCaducar = () => { cerrarLocal(); mostrarLogin(); };
   $("salir").onclick = salir;
   $("formclave").onsubmit = alEntrarConClave;
-  const previo = recuperar();
+  // Al volver con «atrás» el navegador puede restaurar la página tal cual estaba: si la sesión ha cambiado, se recarga
+  window.addEventListener("pageshow", e => {
+    if (e.persisted && ((recuperar() || sesionDePartituras() || {}).sesion || "") !== S.sesion) location.reload();
+  });
+  const previo = recuperar() || sesionDePartituras(); // la propia primero; si no, la de partituras (sin datos aún)
   if (!previo) return;
-  S.sesion = previo.sesion; S.correo = previo.correo; S.datos = previo.datos;
+  S.sesion = previo.sesion; S.correo = previo.correo; S.datos = previo.datos || null;
   $("login").hidden = true;
   $("salir").hidden = false;
-  pintar(history.state || {});
+  arrancar();
 }
