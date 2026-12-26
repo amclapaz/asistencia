@@ -3,19 +3,16 @@ import { crear, boton, esqueleto, estado, fechaHora, insigniaEstado } from "../u
 import { S } from "../estado.js";
 import { icono } from "../iconos.js";
 import { pedir } from "../api.js";
-import { ir } from "../router.js";
+import { ir, consultar } from "../router.js";
 import { guardarDatos } from "../sesion.js";
 
 export async function pintarInicio(c, mio) {
-  const d0 = S.datos;
-  if (d0) dibujar(c, d0); else c.append(esqueleto(3));
-  try {
-    const d = await pedir({});
-    if (mio !== S.turno) return;
+  if (!S.datos) c.append(esqueleto(3));
+  await consultar({}, mio, d => {
     guardarDatos(d);
     c.replaceChildren();
     dibujar(c, d);
-  } catch (e) { if (mio === S.turno) estado(e.message, "error"); }
+  }, S.datos);
 }
 
 function dibujar(c, d) {
@@ -23,11 +20,6 @@ function dibujar(c, d) {
 
   const menu = crear("div", "", "menu-admin");
   if (d.musico || d.admin) menu.append(enlacePartituras());
-  if (d.admin) {
-    [["Actos", "actos"], ["Discrepancias", "discrepancias"], ["Resumen", "resumen"]].forEach(([t, v]) => {
-      const b = boton(t, "accion gris"); b.onclick = () => ir({ v }); menu.append(b);
-    });
-  }
   c.append(menu);
 
   if (d.admin || d.responsable) {

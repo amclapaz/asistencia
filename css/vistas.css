@@ -84,6 +84,17 @@
   .marca-acto.no { color: var(--peligro-texto); }
   .paginas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); margin: var(--e3) 0; }
   .paginas select { width: auto; margin: 0; }
+  /* Barra de apartados: abajo en el móvil, al alcance del pulgar; arriba en pantallas anchas */
+  .barra { display: flex; gap: var(--e1); margin-bottom: var(--e3); }
+  .barra button { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--e1); min-height: var(--tap); padding: 0 var(--e1);
+    font: inherit; font-size: .85rem; font-weight: 600; color: var(--enlace); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-s); cursor: pointer; }
+  .barra button[aria-current="page"] { background: var(--primario); border-color: var(--primario); color: var(--sobre-primario); }
+  .aviso-num { min-width: 1.3rem; border-radius: 999px; font-size: .75rem; line-height: 1.3rem; background: var(--amarillo); color: var(--azul-900); }
+  @media (max-width: 699px) {
+    .barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; background: var(--fondo); border-top: 1px solid var(--borde);
+      padding: var(--e1) var(--e1) max(var(--e1), env(safe-area-inset-bottom)); }
+    body.con-barra .caja { padding-bottom: 6rem; }
+  }
   .enlace-fila { border: 0; background: none; padding: var(--e1) 0; min-height: var(--tap); font: inherit; font-weight: 600; color: var(--enlace); text-align: left; text-decoration: underline; cursor: pointer; }
   .acto-fila .detalle { display: grid; gap: 2px; margin-top: var(--e1); }
   .historial { margin: var(--e2) 0; }

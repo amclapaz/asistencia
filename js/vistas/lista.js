@@ -8,14 +8,14 @@ let cola = Promise.resolve(), pendientes = 0;
 window.addEventListener("beforeunload", e => { if (pendientes) e.preventDefault(); });
 
 export async function pintarLista(c, mio, ruta) {
-  c.append(botonAtras("Inicio"), esqueleto(5));
+  c.append(botonAtras(), esqueleto(5));
   let r;
   try {
     await cola; // lo que aún se esté guardando, antes de volver a leer
     r = await pedir({ accion: "lista", acto: ruta.acto });
   } catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
   if (mio !== S.turno) return;
-  c.replaceChildren(botonAtras("Inicio"));
+  c.replaceChildren(botonAtras());
   c.append(crear("h1", r.acto.nombre), crear("p", fechaHora(r.acto.ini), "nota"));
 
   const buscador = campo("Buscar músico…", "Buscar músico");

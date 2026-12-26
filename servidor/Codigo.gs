@@ -195,6 +195,9 @@ function inicio(yo, sesionNueva) {
     const set = {};
     Object.values(musicosMapa()).forEach(p => p.instrumentos.forEach(i => { set[i] = true; }));
     r.instrumentos = Object.keys(set).sort(porClave);
+    const celebrados = {};
+    actos.forEach(a => { if (!a.anulado && a.ini <= ahora) celebrados[a.id] = true; });
+    r.discrepancias = asist.filter(f => celebrados[f.acto] && estadoDe(!!f.musico, !!f.admin, f.decision) === 'corroborar').length;
   }
   return r;
 }

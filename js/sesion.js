@@ -2,8 +2,8 @@
 // La sesión la emite nuestro servidor y vive en sessionStorage: sobrevive a recargar y se borra al cerrar la pestaña o con "Salir".
 import { $, estado } from "./util.js";
 import { S } from "./estado.js";
-import { llamar, ganchos } from "./api.js";
-import { pintar } from "./router.js";
+import { llamar, ganchos, olvidarConsultas } from "./api.js";
+import { pintar, pintarBarra, olvidarSitios } from "./router.js";
 
 const GUARDA = "asistencia.sesion";
 // La plataforma de partituras guarda su sesión en sessionStorage, y las dos webs comparten origen (amclapaz.github.io):
@@ -48,6 +48,9 @@ function cerrarLocal() {
   $("salir").hidden = true;
   $("contenido").replaceChildren();
   history.replaceState({}, "");
+  olvidarConsultas(); // nada de lo visto queda para quien entre después
+  olvidarSitios();
+  pintarBarra();
 }
 
 function salir() {
@@ -64,6 +67,7 @@ export function guardarDatos(json) {
   S.correo = json.correo;
   S.datos = json;
   guardar();
+  pintarBarra();
 }
 
 function entrar(json) {
