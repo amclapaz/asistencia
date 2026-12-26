@@ -29,6 +29,7 @@
     font: inherit; font-weight: 600; line-height: 1.2; cursor: pointer;
     transition: background-color .15s, border-color .15s, transform .08s;
   }
+  a.accion { text-decoration: none; }
   .accion:active, .peque:active, .volver:active, .icono-btn:active { transform: scale(.98); }
   .accion:disabled, .peque:disabled { opacity: .55; cursor: not-allowed; }
 

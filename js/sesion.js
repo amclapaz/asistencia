@@ -12,7 +12,19 @@ const GUARDA_PARTITURAS = "partituras.sesion";
 // Tras «Salir» (o si el servidor rechaza la sesión) no se vuelve a tomar la de partituras en esta pestaña
 const NO_COMPARTIR = "asistencia.noCompartir";
 
-function guardar() { try { sessionStorage.setItem(GUARDA, JSON.stringify({ sesion: S.sesion, correo: S.correo, datos: S.datos })); } catch (e) {} }
+function guardar() {
+  try { sessionStorage.setItem(GUARDA, JSON.stringify({ sesion: S.sesion, correo: S.correo, datos: S.datos })); } catch (e) {}
+  compartir();
+}
+
+/** Deja la sesión donde la busca partituras, para pasar allí sin volver a entrar. Si ya tiene esta misma, no se toca (guarda además su catálogo). */
+function compartir() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(GUARDA_PARTITURAS) || "null");
+    if (d && d.sesion === S.sesion) return;
+    sessionStorage.setItem(GUARDA_PARTITURAS, JSON.stringify({ sesion: S.sesion, correo: S.correo, admin: !!(S.datos && S.datos.admin) }));
+  } catch (e) {}
+}
 
 function recuperar() {
   try { const d = JSON.parse(sessionStorage.getItem(GUARDA) || "null"); if (d && d.sesion) return d; } catch (e) {}
@@ -40,6 +52,8 @@ function cerrarLocal() {
 function salir() {
   if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
   cerrarLocal();
+  // «Salir» cierra también partituras
+  try { sessionStorage.removeItem(GUARDA_PARTITURAS); sessionStorage.removeItem(NO_COMPARTIR); } catch (e) {}
   mostrarLogin(true);
 }
 
@@ -101,6 +115,10 @@ export function iniciarSesionModulo() {
   ganchos.alCaducar = () => { cerrarLocal(); mostrarLogin(); };
   $("salir").onclick = salir;
   $("formclave").onsubmit = alEntrarConClave;
+  // Al volver con «atrás» el navegador puede restaurar la página tal cual estaba: si la sesión ha cambiado, se recarga
+  window.addEventListener("pageshow", e => {
+    if (e.persisted && ((recuperar() || sesionDePartituras() || {}).sesion || "") !== S.sesion) location.reload();
+  });
   const previo = recuperar() || sesionDePartituras(); // la propia primero; si no, la de partituras (sin datos aún)
   if (!previo) return;
   S.sesion = previo.sesion; S.correo = previo.correo; S.datos = previo.datos || null;
