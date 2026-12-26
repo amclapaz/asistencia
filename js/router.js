@@ -116,11 +116,11 @@ export function pintarBarra() {
   document.body.classList.toggle("con-barra", !barra.hidden);
   if (barra.hidden) { barra.replaceChildren(); return; }
   const aqui = actual().v || "inicio";
-  barra.replaceChildren(...[["inicio", "Inicio"], ["actos", "Actos"], ["discrepancias", "Discrepancias"], ["resumen", "Resumen"]].map(([v, texto]) => {
+  barra.replaceChildren(...[["inicio", "Inicio"], ["actos", "Actos"], ["discrepancias", "Por validar"], ["resumen", "Resumen"]].map(([v, texto]) => {
     const b = crear("button", texto);
     b.type = "button";
     if (v === aqui) b.setAttribute("aria-current", "page");
-    const [num, que] = v === "discrepancias" ? [d.discrepancias, "por corroborar"]
+    const [num, que] = v === "discrepancias" ? [d.discrepancias, "por validar"]
       : v === "actos" ? [(d.actos || []).filter(pendienteDeCerrar).length, "sin cerrar"] : [0];
     if (num) {
       const n = crear("span", String(num), "aviso-num");

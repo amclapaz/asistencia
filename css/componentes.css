@@ -17,10 +17,14 @@
   .escudo { height: 44px; width: auto; flex: none; }
   .marca { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
   .marca strong { font-size: 1.05rem; }
-  .marca span { font-size: .78rem; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .marca i { font-style: normal; }
+  .solo-movil { display: none; }
+  .marca strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .marca > span { font-size: .78rem; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acciones { margin-left: auto; display: flex; gap: var(--e2); }
   @media (max-width: 479px) {
-    .marca span { display: none; } /* en móvil estrecho solo el nombre */
+    .solo-movil { display: inline; } /* en móvil la asociación va en siglas */
+    .solo-ancho { display: none; }
     .cabecera { gap: var(--e2); padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
     .escudo { height: 34px; }
     .marca strong { font-size: 1rem; }
@@ -160,7 +164,7 @@
   .msg.ok { --m-fondo: var(--ok-fondo); --m-borde: var(--ok-borde); --m-color: var(--ok-texto); --m-icono: "✓"; }
   .msg.error { --m-fondo: var(--error-fondo); --m-borde: var(--error-borde); --m-color: var(--error-texto); --m-icono: "!"; }
   .msg.aviso { --m-fondo: var(--aviso-fondo); --m-borde: var(--aviso-borde); --m-color: var(--texto); --m-icono: "!"; }
-  .msg.cargando { --m-color: var(--primario); font-weight: 600; animation: entra .2s ease-out; }
+  .msg.cargando { --m-color: var(--enlace); font-weight: 600; animation: entra .2s ease-out; }
   .msg.cargando::before {
     content: ""; background: none; box-sizing: border-box;
     border: 2px solid var(--borde); border-top-color: var(--primario); animation: gira .8s linear infinite;

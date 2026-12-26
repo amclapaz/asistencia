@@ -25,7 +25,7 @@ const CLIENT_ID = '4881905404-6kkjrscd81pip5os0rj33ofmi5bidb1a.apps.googleuserco
 const SESION_HORAS = 12;
 const DEFECTO_ANTES_MIN = 60;
 const DEFECTO_DESPUES_H = 6;
-const TIPOS = ['Procesión', 'Concierto', 'Ensayo', 'Otro'];
+const TIPOS = ['Procesión', 'Concierto', 'Ensayo', 'Otro', 'Prueba']; // «Prueba» se puede eliminar aunque esté celebrado
 const CAB = {
   Actos: ['Id', 'Nombre', 'Inicio', 'Fin', 'Convoca', 'Creado por', 'Anulado', 'Tipo'],
   Asistencias: ['Acto', 'Correo', 'Marca músico', 'Marca admin', 'Marcó (admin)', 'Decisión', 'Decidió', 'Hora decisión', 'Nota'],
@@ -115,9 +115,11 @@ function estadoDe(musico, admin, decision) {
   return 'no';
 }
 
+let _margenes = null; // las propiedades se leen una sola vez por petición: se consultan por cada acto
 function margenes() {
+  if (_margenes) return _margenes;
   const pr = PropertiesService.getScriptProperties();
-  return {
+  return _margenes = {
     antes: Number(pr.getProperty('MARGEN_ANTES_MIN')) || DEFECTO_ANTES_MIN,
     despues: Number(pr.getProperty('MARGEN_DESPUES_H')) || DEFECTO_DESPUES_H
   };
@@ -186,7 +188,7 @@ function inicio(yo, sesionNueva) {
     const persona = musicosMapa()[yo.correo];
     r.mis = actos.filter(a => !a.anulado && convoca(a, persona)).sort((a, b) => b.ini - a.ini).map(a => {
       const f = asist.find(x => x.acto === a.id && x.correo === yo.correo) || {};
-      return { id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, abierto: ventanaAbierta(a, ahora),
+      return { id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, abierto: ventanaAbierta(a, ahora), celebrado: a.celebrado,
         musico: f.musico || 0, estado: estadoDe(!!f.musico, !!f.admin, f.decision || '') };
     });
   }
@@ -316,7 +318,9 @@ function editarActo(p, yo) {
   const h = hojaActos();
   const ids = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
   const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === String(p.acto)) + 1; // 0 si no está
-  if (!fila || !buscarActo(p.acto)) return { error: 'Ese acto no existe.' };
+  const acto = buscarActo(p.acto);
+  if (!fila || !acto) return { error: 'Ese acto no existe.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado ya no se puede editar. Solo se puede corregir su lista.' };
   const d = datosActo(p);
   if (d.error) return d;
   h.getRange(fila, 2, 1, 4).setValues([[d.nombre, d.ini, d.fin, d.convoca]]);
@@ -329,7 +333,7 @@ function editarActo(p, yo) {
 function borrarActo(p, yo) {
   const acto = buscarActo(p.acto);
   if (!acto) return { error: 'Ese acto no existe.' };
-  if (acto.celebrado) return { error: 'Un acto celebrado no se puede eliminar.' };
+  if (acto.celebrado && acto.tipo !== 'Prueba') return { error: 'Un acto celebrado no se puede eliminar.' };
   ponerEstado(acto.id, 'BORRADO');
   historial(yo.correo, acto.id, '', 'acto', 'ELIMINADO', acto.nombre);
   return { ok: true };
@@ -408,14 +412,16 @@ function resolver(p, yo) {
   return { ok: true, estado: estadoDe(!!a.musico, !!a.admin, a.decision) };
 }
 
-/** Detalle de cada acto ya celebrado; la web calcula con él los totales y aplica los filtros. */
+/** Detalle de cada acto marcado como celebrado (los demás no cuentan); la web calcula con él los totales y aplica los filtros. */
 function resumen() {
   const ahora = Date.now();
   const personas = Object.values(musicosMapa()).sort((a, b) => porClave(a.nombre, b.nombre));
   const marcas = {};
   leerAsist().forEach(x => { const k = x.acto + '|' + x.correo; if (!marcas[k]) marcas[k] = x; });
   const letra = { asistio: 'A', corroborar: 'C', no: 'N' };
-  const detalle = leerActos().filter(a => !a.anulado && a.ini <= ahora).sort((a, b) => b.ini - a.ini).map(a => {
+  const actos = leerActos();
+  const sinCerrar = actos.filter(a => !a.anulado && !a.celebrado && a.fin < ahora).length;
+  const detalle = actos.filter(a => a.celebrado).sort((a, b) => b.ini - a.ini).map(a => {
     const estados = {}; // posición en «personas» -> A, C o N (solo convocados)
     personas.forEach((per, i) => {
       if (!convoca(a, per)) return;
@@ -430,7 +436,7 @@ function resumen() {
     return { persona: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', '), convocados: suyos.length,
       asistidos: suyos.filter(e => e === 'A').length, porCorroborar: suyos.filter(e => e === 'C').length };
   });
-  return { filas: filas, actos: detalle.length, detalle: detalle,
+  return { filas: filas, actos: detalle.length, detalle: detalle, sinCerrar: sinCerrar,
     personas: personas.map(p => ({ correo: p.correo, nombre: p.nombre, instrumentos: p.instrumentos })) };
 }
 
@@ -455,12 +461,12 @@ function ficha(p) {
   const asist = leerAsist().filter(x => x.correo === per.correo);
   const filas = actos.filter(a => convoca(a, per)).sort((a, b) => b.ini - a.ini).map(a => {
     const f = asist.find(x => x.acto === a.id) || {};
-    return { acto: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, anulado: a.anulado, futuro: a.ini > ahora,
+    return { acto: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, anulado: a.anulado, celebrado: a.celebrado, futuro: a.ini > ahora,
       estado: estadoDe(!!f.musico, !!f.admin, f.decision || ''),
       musico: f.musico || 0, admin: f.admin || 0, adminQuien: nombreDe(f.adminQuien),
       decision: f.decision || '', decidio: nombreDe(f.decidio), decidioHora: f.decidioHora || 0, nota: f.nota || '' };
   });
-  const cuentan = filas.filter(f => !f.anulado && !f.futuro);
+  const cuentan = filas.filter(f => f.celebrado);
   const total = e => cuentan.filter(f => f.estado === e).length;
   const nombreActo = {}; leerActos(true).forEach(a => { nombreActo[a.id] = a.nombre; });
   const cambios = leerHoja('Historial').filter(r => limpiar(r[3]) === per.correo).map(r => ({

@@ -60,10 +60,10 @@ function porMomento(c, actos, pintarFila) {
   });
 }
 
-/** Asistencia propia de este año. Un acto aún abierto no cuenta como falta. */
+/** Asistencia propia de este año: solo los actos celebrados. Uno aún abierto no cuenta como falta. */
 function miPorcentaje(mis) {
   const anio = new Date().getFullYear();
-  const cuentan = mis.filter(a => a.ini <= Date.now() && new Date(a.ini).getFullYear() === anio && !(a.abierto && a.estado === "no"));
+  const cuentan = mis.filter(a => a.celebrado && new Date(a.ini).getFullYear() === anio && !(a.abierto && a.estado === "no"));
   if (!cuentan.length) return crear("p", "Este año todavía no hay actos que cuenten.", "nota");
   const n = cuentan.filter(a => a.estado === "asistio").length;
   return crear("p", "Este año: " + n + " de " + cuentan.length + " actos (" + Math.round(100 * n / cuentan.length) + " %).", "msg info");
@@ -103,6 +103,14 @@ function miActo(a, c) {
   const f = crear("div", "", "acto-fila compacta");
   const info = crear("div", "", "info");
   info.append(crear("strong", a.nombre), crear("small", fechaHora(a.ini)));
+  // Aún no se puede marcar: se dice desde cuándo, para que no parezca que falta el botón
+  const antes = ((S.datos || {}).margenes || {}).antes;
+  const desde = new Date(a.ini - antes * 60000);
+  if (!a.abierto && desde > Date.now()) {
+    const hora = desde.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    const otroDia = desde.toDateString() !== new Date(a.ini).toDateString(); // acto de madrugada
+    info.append(crear("small", "Podrás marcar desde las " + hora + (otroDia ? " del día anterior" : ""), "aviso-hora"));
+  }
   const bt = crear("div", "", "botones");
   if (a.abierto && !a.musico) {
     const b = boton("Estoy aquí", "peque");
@@ -123,7 +131,9 @@ function miActo(a, c) {
     };
     bt.append(b);
   }
-  if (a.abierto || a.ini <= Date.now()) bt.append(insigniaEstado(a.estado)); // un acto futuro aún no tiene estado
+  // Mientras se puede marcar, no haber marcado todavía no es una falta. Un acto futuro aún no tiene estado
+  if (a.abierto && a.estado === "no") bt.append(crear("span", "Sin marcar", "estado no"));
+  else if (a.abierto || a.ini <= Date.now()) bt.append(insigniaEstado(a.estado));
   f.append(info, bt);
   return f;
 }

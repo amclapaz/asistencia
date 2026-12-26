@@ -4,7 +4,7 @@ import { S } from "./estado.js";
 // sesion.js rellena este gancho (evita una dependencia circular entre módulos)
 export const ganchos = { alCaducar() {} };
 
-const ESCRITURAS = ["marcar", "marcarLista", "crearActo", "editarActo", "anularActo", "resolver"];
+const ESCRITURAS = ["marcar", "marcarLista", "crearActo", "editarActo", "anularActo", "borrarActo", "estadoActo", "resolver"];
 const vistos = new Map(); // consulta -> última respuesta, solo en memoria
 const clave = d => JSON.stringify([d.accion || "", d.persona || ""]);
 export const recordado = d => vistos.get(clave(d));
