@@ -42,6 +42,7 @@ function sesionDePartituras() {
 }
 
 function cerrarLocal() {
+  S.turno++; // lo que aún esté cargando no debe pintarse ni volver a guardar la sesión
   Object.assign(S, { sesion: "", correo: "", datos: null });
   try { sessionStorage.removeItem(GUARDA); sessionStorage.setItem(NO_COMPARTIR, "1"); } catch (e) {}
   $("salir").hidden = true;

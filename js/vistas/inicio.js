@@ -68,17 +68,19 @@ function miActo(a, c) {
   if (a.abierto && !a.musico) {
     const b = boton("Estoy aquí", "accion");
     b.onclick = async () => {
+      const mio = S.turno;
       b.disabled = true;
       estado("Marcando…", "cargando");
       try {
         await pedir({ accion: "marcar", acto: a.id });
         const d = await pedir({});
+        if (mio !== S.turno) return;
         guardarDatos(d);
         c.replaceChildren();
         dibujar(c, d);
         estado("Marcado. ¡Gracias!", "ok");
       }
-      catch (e) { b.disabled = false; estado(e.message, "error"); }
+      catch (e) { if (mio === S.turno) { b.disabled = false; estado(e.message, "error"); } }
     };
     bt.append(b);
   }
