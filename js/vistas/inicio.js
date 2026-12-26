@@ -1,10 +1,11 @@
 // Inicio: lo que ve cada persona según su papel (músico, responsable de lista, administrador).
-import { crear, boton, esqueleto, estado, fechaHora, insigniaEstado } from "../util.js";
+import { crear, boton, esqueleto, estado, fechaHora, insigniaEstado, pendienteDeCerrar } from "../util.js";
 import { S } from "../estado.js";
 import { icono } from "../iconos.js";
 import { pedir } from "../api.js";
 import { ir, consultar } from "../router.js";
 import { guardarDatos } from "../sesion.js";
+import { cambiarEstado } from "./admin.js";
 
 export async function pintarInicio(c, mio) {
   if (!S.datos) c.append(esqueleto(3));
@@ -16,16 +17,19 @@ export async function pintarInicio(c, mio) {
 }
 
 function dibujar(c, d) {
-  c.append(crear("h1", "Hola, " + d.nombre.split(" ")[0]));
+  const cabecera = crear("div", "", "titulo-fila");
+  cabecera.append(crear("h1", "Hola, " + d.nombre.split(" ")[0]));
+  if (d.musico || d.admin) cabecera.append(enlacePartituras());
+  c.append(cabecera);
 
-  const menu = crear("div", "", "menu-admin");
-  if (d.musico || d.admin) menu.append(enlacePartituras());
-  c.append(menu);
+  // Lo primero que ve un administrador: los actos ya terminados que faltan por cerrar
+  const sinCerrar = d.admin ? d.actos.filter(pendienteDeCerrar).sort((a, b) => a.ini - b.ini) : [];
+  if (sinCerrar.length) c.append(crear("h2", "Pendientes de cerrar (" + sinCerrar.length + ")"), ...sinCerrar.map(filaPendiente));
 
   if (d.admin || d.responsable) {
     c.append(crear("h2", "Pasar lista"));
     if (!d.actos.length) c.append(crear("p", d.admin ? "Todavía no hay actos." : "No hay ningún acto abierto ahora mismo.", "nota"));
-    porMomento(c, d.actos, a => filaActo(a));
+    porMomento(c, d.actos.filter(a => !sinCerrar.includes(a)), a => filaActo(a));
   }
 
   if (d.musico) {
@@ -67,29 +71,41 @@ function miPorcentaje(mis) {
 
 // Vuelta a la plataforma de partituras (misma pestaña: comparten la sesión). Ruta relativa para que también sirva en local.
 function enlacePartituras() {
-  const a = crear("a", "", "accion gris");
+  const a = crear("a", "", "peque suave");
   a.href = "../plataforma/";
   a.append(icono("archivo"), crear("span", "Partituras", "txt"));
   return a;
 }
 
 function filaActo(a) {
-  const f = crear("div", "", "acto-fila" + (a.anulado ? " anulado" : ""));
+  const f = crear("div", "", "acto-fila compacta" + (a.anulado ? " anulado" : ""));
   const info = crear("div", "", "info");
   info.append(crear("strong", a.nombre + (a.anulado ? " (anulado)" : "")), crear("small", fechaHora(a.ini) + (a.convoca === "TODOS" ? "" : " · " + a.convoca.replace(/;/g, ", "))));
   const bt = crear("div", "", "botones");
-  if (!a.anulado) { const b = boton("Pasar lista", "accion"); b.onclick = () => ir({ v: "lista", acto: a.id }); bt.append(b); }
+  if (!a.anulado) { const b = boton("Pasar lista", "peque"); b.onclick = () => ir({ v: "lista", acto: a.id }); bt.append(b); }
   f.append(info, bt);
   return f;
 }
 
+function filaPendiente(a) {
+  const f = filaActo(a);
+  f.classList.add("pendiente");
+  const lista = f.querySelector(".botones button");
+  if (lista) { lista.className = "peque suave"; lista.querySelector(".txt").textContent = "Lista"; }
+  const cerrar = boton("Celebrado", "peque");
+  cerrar.setAttribute("aria-label", "Marcar «" + a.nombre + "» como celebrado");
+  cerrar.onclick = async () => { cerrar.disabled = true; if (!await cambiarEstado(a, "celebrado")) cerrar.disabled = false; };
+  f.querySelector(".botones").append(cerrar);
+  return f;
+}
+
 function miActo(a, c) {
-  const f = crear("div", "", "acto-fila");
+  const f = crear("div", "", "acto-fila compacta");
   const info = crear("div", "", "info");
   info.append(crear("strong", a.nombre), crear("small", fechaHora(a.ini)));
   const bt = crear("div", "", "botones");
   if (a.abierto && !a.musico) {
-    const b = boton("Estoy aquí", "accion");
+    const b = boton("Estoy aquí", "peque");
     b.onclick = async () => {
       const mio = S.turno;
       b.disabled = true;
