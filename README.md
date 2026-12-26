@@ -5,7 +5,7 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
 
 ## Reglas
 - Cada músico tiene dos marcas por acto: la suya («Estoy aquí») y la del administrador/responsable.
-- Estado: ambas = asistió · una sola = por corroborar · ninguna = no asistió. La decisión del administrador prevalece y se guarda aparte.
+- Estado: marca del administrador o responsable = asistió (aunque el músico no haya marcado) · solo la del músico = por corroborar · ninguna = no asistió. La decisión del administrador prevalece y se guarda aparte.
 - La identidad sale siempre de la sesión del servidor. Un músico solo marca la suya y solo ve la suya.
 - Nada se borra: la pestaña `Historial` guarda quién cambió qué y cuándo.
 
