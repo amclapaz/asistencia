@@ -83,7 +83,7 @@ function quienEs(correo) {
 }
 
 // Acciones que modifican la hoja: van de una en una
-const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'editarActo', 'anularActo', 'resolver'];
+const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'editarActo', 'anularActo', 'borrarActo', 'estadoActo', 'resolver'];
 
 function accion(p, yo) {
   switch (p.accion) {
@@ -93,6 +93,8 @@ function accion(p, yo) {
     case 'crearActo': return soloAdmin(yo) || crearActo(p, yo);
     case 'editarActo': return soloAdmin(yo) || editarActo(p, yo);
     case 'anularActo': return soloAdmin(yo) || anularActo(p, yo);
+    case 'borrarActo': return soloAdmin(yo) || borrarActo(p, yo);
+    case 'estadoActo': return soloAdmin(yo) || estadoActo(p, yo);
     case 'discrepancias': return soloAdmin(yo) || discrepancias();
     case 'resolver': return soloAdmin(yo) || resolver(p, yo);
     case 'resumen': return soloAdmin(yo) || resumen();
@@ -138,10 +140,11 @@ function musicosMapa() { // correo -> {nombre, instrumentos[]}
   return mapa;
 }
 
-function leerActos() {
-  return leerHoja('Actos').map(f => ({
+/** Los eliminados no existen para la aplicación; siguen en la hoja por si hubiera que recuperarlos. */
+function leerActos(conBorrados) {
+  return leerHoja('Actos').filter(f => conBorrados || clave(f[6]) !== 'borrado').map(f => ({
     id: String(f[0]), nombre: String(f[1]), ini: ms(f[2]), fin: ms(f[3]), convoca: String(f[4] || 'TODOS'),
-    creado: String(f[5] || ''), anulado: clave(f[6]) === 'si', tipo: String(f[7] || '')
+    creado: String(f[5] || ''), anulado: clave(f[6]) === 'si', celebrado: clave(f[6]) === 'celebrado', tipo: String(f[7] || '')
   }));
 }
 
@@ -189,7 +192,7 @@ function inicio(yo, sesionNueva) {
   }
   if (yo.admin || yo.responsable) {
     r.actos = actos.filter(a => yo.admin || ventanaAbierta(a, ahora)).sort((a, b) => b.ini - a.ini)
-      .map(a => ({ id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, convoca: a.convoca, tipo: a.tipo, anulado: a.anulado, abierto: ventanaAbierta(a, ahora) }));
+      .map(a => ({ id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, convoca: a.convoca, tipo: a.tipo, anulado: a.anulado, celebrado: a.celebrado, abierto: ventanaAbierta(a, ahora) }));
   }
   if (yo.admin) {
     const set = {};
@@ -313,7 +316,7 @@ function editarActo(p, yo) {
   const h = hojaActos();
   const ids = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
   const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === String(p.acto)) + 1; // 0 si no está
-  if (!fila) return { error: 'Ese acto no existe.' };
+  if (!fila || !buscarActo(p.acto)) return { error: 'Ese acto no existe.' };
   const d = datosActo(p);
   if (d.error) return d;
   h.getRange(fila, 2, 1, 4).setValues([[d.nombre, d.ini, d.fin, d.convoca]]);
@@ -322,7 +325,40 @@ function editarActo(p, yo) {
   return { ok: true };
 }
 
+/** Quita el acto de la aplicación. No se borran filas: queda marcado como BORRADO y sus marcas se conservan en la hoja. */
+function borrarActo(p, yo) {
+  const acto = buscarActo(p.acto);
+  if (!acto) return { error: 'Ese acto no existe.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado no se puede eliminar.' };
+  ponerEstado(acto.id, 'BORRADO');
+  historial(yo.correo, acto.id, '', 'acto', 'ELIMINADO', acto.nombre);
+  return { ok: true };
+}
+
+/** La columna «Anulado» guarda el estado: vacío (programado), SI (anulado), CELEBRADO o BORRADO. */
+function ponerEstado(id, valor) {
+  const h = hoja('Actos');
+  const ids = h.getRange(1, 1, h.getLastRow(), 1).getValues();
+  const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === id) + 1;
+  h.getRange(fila, 7).setValue(valor);
+}
+
+function estadoActo(p, yo) {
+  const acto = buscarActo(p.acto);
+  if (!acto) return { error: 'Ese acto no existe.' };
+  const valores = { programado: '', celebrado: 'CELEBRADO', anulado: 'SI' };
+  if (!valores.hasOwnProperty(p.estado)) return { error: 'Estado desconocido.' };
+  if (p.estado === 'celebrado' && acto.ini > Date.now()) return { error: 'Todavía no ha empezado: no se puede marcar como celebrado.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado ya no cambia de estado.' };
+  ponerEstado(acto.id, valores[p.estado]);
+  historial(yo.correo, acto.id, '', 'acto', p.estado.toUpperCase(), acto.nombre);
+  return { ok: true };
+}
+
 function anularActo(p, yo) {
+  const acto = buscarActo(p.acto);
+  if (!acto) return { error: 'Ese acto no existe.' };
+  if (acto.celebrado) return { error: 'Un acto celebrado no se puede anular.' };
   const h = hoja('Actos');
   const filas = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
   for (let i = 1; i < filas.length; i++) {
@@ -426,7 +462,7 @@ function ficha(p) {
   });
   const cuentan = filas.filter(f => !f.anulado && !f.futuro);
   const total = e => cuentan.filter(f => f.estado === e).length;
-  const nombreActo = {}; actos.forEach(a => { nombreActo[a.id] = a.nombre; });
+  const nombreActo = {}; leerActos(true).forEach(a => { nombreActo[a.id] = a.nombre; });
   const cambios = leerHoja('Historial').filter(r => limpiar(r[3]) === per.correo).map(r => ({
     fecha: ms(r[0]), quien: nombreDe(r[1]), acto: nombreActo[String(r[2])] || String(r[2]),
     campo: String(r[4]), valor: String(r[5]), nota: String(r[6] || '')

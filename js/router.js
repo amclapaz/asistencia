@@ -1,7 +1,7 @@
 // Navegación: el estado de cada pantalla vive en history.state, así que "atrás" del móvil funciona.
 // Las pantallas se registran desde main.js (así este módulo no depende de ninguna vista).
 // Si el navegador lo permite (View Transitions API), el cambio de pantalla se anima con un fundido suave.
-import { $, estado, crear, huella } from "./util.js";
+import { $, estado, crear, huella, pendienteDeCerrar } from "./util.js";
 import { pedir, recordado, recordar } from "./api.js";
 import { S } from "./estado.js";
 
@@ -120,9 +120,11 @@ export function pintarBarra() {
     const b = crear("button", texto);
     b.type = "button";
     if (v === aqui) b.setAttribute("aria-current", "page");
-    if (v === "discrepancias" && d.discrepancias) {
-      const n = crear("span", String(d.discrepancias), "aviso-num");
-      n.setAttribute("aria-label", d.discrepancias + " por corroborar");
+    const [num, que] = v === "discrepancias" ? [d.discrepancias, "por corroborar"]
+      : v === "actos" ? [(d.actos || []).filter(pendienteDeCerrar).length, "sin cerrar"] : [0];
+    if (num) {
+      const n = crear("span", String(num), "aviso-num");
+      n.setAttribute("aria-label", num + " " + que);
       b.append(n);
     }
     b.onclick = () => irApartado(v);

@@ -1,11 +1,24 @@
 // Pantallas del administrador: actos, discrepancias y ficha de un músico (el resumen está en informes.js).
-import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar, huella } from "../util.js";
+import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar, huella, pendienteDeCerrar } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
 import { ir, recargar, consultar, pintarBarra, fallo } from "../router.js";
 import { guardarDatos } from "../sesion.js";
 
-// ---------- Actos: crear y anular ----------
+// ---------- Estado de un acto ----------
+/** Pide confirmación y lo guarda. Devuelve false si no se ha cambiado. «Celebrado» es definitivo. */
+export async function cambiarEstado(a, nuevo) {
+  const pregunta = {
+    celebrado: "¿Marcar «" + a.nombre + "» como celebrado?\n\nEs definitivo: ya no se podrá eliminar ni anular.",
+    anulado: "¿Anular «" + a.nombre + "»? Las marcas ya hechas se conservan."
+  }[nuevo];
+  if (pregunta && !confirm(pregunta)) return false;
+  estado("Guardando…", "cargando");
+  try { await pedir({ accion: "estadoActo", acto: a.id, estado: nuevo }); recargar(); return true; }
+  catch (e) { estado(e.message, "error"); return false; }
+}
+
+// ---------- Actos: crear y cambiar de estado ----------
 export async function pintarActos(c, mio) {
   c.append(botonAtras(), esqueleto(3));
   await consultar({}, mio, d => { guardarDatos(d); dibujarActos(c, d); }, S.datos && S.datos.admin ? S.datos : null);
@@ -13,24 +26,31 @@ export async function pintarActos(c, mio) {
 
 function dibujarActos(c, d) {
   if (!d.admin) { fallo("Esta pantalla es solo para administradores."); return; }
-  c.replaceChildren(botonAtras(), crear("h1", "Actos"));
+  const nuevo = boton("Nuevo acto", "peque", "mas");
+  const cabecera = crear("div", "", "titulo-fila");
+  cabecera.append(crear("h1", "Actos"), nuevo);
+  c.replaceChildren(botonAtras(), cabecera);
 
   const f = crear("form", "", "nuevo-acto");
+  f.hidden = true;
   const nombre = campo("Nombre (p. ej. Procesión del Corpus)", "Nombre del acto"); nombre.maxLength = 80;
   const tipo = crear("select"); tipo.required = true;
   [["", "Elige el tipo…"], ["Procesión", "Procesión"], ["Concierto", "Concierto"], ["Ensayo", "Ensayo"], ["Otro", "Otro"]].forEach(([v, t]) => { const o = crear("option", t); o.value = v; tipo.append(o); });
-  const lab = (t, el) => { const l = crear("label", t); l.append(el); return l; };
+  const lab = (t, el) => { const l = crear("label", t, "campo"); l.append(el); return l; };
   const ini = crear("input"); ini.type = "datetime-local"; ini.required = true;
   const fin = crear("input"); fin.type = "datetime-local"; fin.required = true;
   ini.onchange = () => { if (!fin.value) { const t = new Date(ini.value); t.setHours(t.getHours() + 2); fin.value = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16); } };
-  const todos = crear("label", "", "check"); const chkTodos = crear("input"); chkTodos.type = "checkbox"; chkTodos.checked = true; todos.append(chkTodos, " Convocar a todos los músicos");
+  const todos = crear("label", "", "check"); const chkTodos = crear("input"); chkTodos.type = "checkbox"; chkTodos.defaultChecked = true; todos.append(chkTodos, " Convocar a todos los músicos");
   const checks = crear("div", "", "checks"); checks.hidden = true;
   const marcas = d.instrumentos.map(i => { const l = crear("label", "", "check"); const k = crear("input"); k.type = "checkbox"; k.value = i; l.append(k, " " + i); checks.append(l); return k; });
   chkTodos.onchange = () => { checks.hidden = chkTodos.checked; };
   const ok = boton("Crear acto", "accion"); ok.type = "submit";
-  const cancelar = boton("Cancelar", "accion gris"); cancelar.type = "button"; cancelar.hidden = true;
+  const cancelar = boton("Cancelar", "accion gris"); cancelar.type = "button";
   const titulo = crear("h2", "Nuevo acto");
-  f.append(titulo, nombre, lab("Tipo de acto", tipo), lab("Inicio", ini), lab("Fin", fin), todos, checks, ok, cancelar);
+  const acciones = crear("div", "", "form-botones");
+  acciones.append(ok, cancelar);
+  f.append(titulo, nombre, lab("Tipo", tipo), lab("Inicio", ini), lab("Fin", fin), todos, checks, acciones);
+  const abrir = si => { f.hidden = !si; nuevo.hidden = si; };
 
   let editando = ""; // id del acto que se está editando; vacío al crear
   const local = t => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -39,7 +59,6 @@ function dibujarActos(c, d) {
     editando = a ? a.id : "";
     titulo.textContent = a ? "Editar «" + a.nombre + "»" : "Nuevo acto";
     ok.querySelector(".txt").textContent = a ? "Guardar cambios" : "Crear acto";
-    cancelar.hidden = !a;
     if (a) {
       nombre.value = a.nombre; tipo.value = a.tipo || ""; ini.value = local(a.ini); fin.value = local(a.fin);
       chkTodos.checked = a.convoca === "TODOS";
@@ -48,7 +67,8 @@ function dibujarActos(c, d) {
     }
     checks.hidden = chkTodos.checked;
   };
-  cancelar.onclick = () => { rellenar(null); estado(); };
+  nuevo.onclick = () => { rellenar(null); abrir(true); nombre.focus(); };
+  cancelar.onclick = () => { rellenar(null); abrir(false); estado(); };
   f.onsubmit = async ev => {
     ev.preventDefault();
     const convoca = chkTodos.checked ? [] : marcas.filter(k => k.checked).map(k => k.value);
@@ -59,21 +79,48 @@ function dibujarActos(c, d) {
   };
   c.append(f, crear("h2", "Actos creados"));
   if (!d.actos.length) c.append(crear("p", "Todavía no hay actos.", "nota"));
-  d.actos.forEach(a => {
-    const fila = crear("div", "", "acto-fila" + (a.anulado ? " anulado" : ""));
+  // Los pendientes de cerrar, arriba
+  [...d.actos].sort((a, b) => pendienteDeCerrar(b) - pendienteDeCerrar(a)).forEach(a => {
+    const pendiente = pendienteDeCerrar(a);
+    const fila = crear("div", "", "acto-fila compacta" + (a.anulado ? " anulado" : "") + (pendiente ? " pendiente" : ""));
     const info = crear("div", "", "info");
-    info.append(crear("strong", a.nombre + (a.anulado ? " (anulado)" : "")), crear("small", fechaHora(a.ini) + (a.tipo ? " · " + a.tipo : "") + " · " + (a.convoca === "TODOS" ? "Todos" : a.convoca.replace(/;/g, ", "))));
-    const b = boton(a.anulado ? "Reactivar" : "Anular", "peque" + (a.anulado ? "" : " rojo"));
-    b.onclick = async () => {
-      if (!a.anulado && !confirm("¿Anular «" + a.nombre + "»? Las marcas ya hechas se conservan.")) return;
-      b.disabled = true;
-      try { await pedir({ accion: "anularActo", acto: a.id, anulado: !a.anulado }); recargar(); }
-      catch (e) { b.disabled = false; estado(e.message, "error"); }
+    info.append(crear("strong", a.nombre), crear("small", fechaHora(a.ini) + (a.tipo ? " · " + a.tipo : "") + " · " + (a.convoca === "TODOS" ? "Todos" : a.convoca.replace(/;/g, ", "))));
+    const icoBoton = (texto, clase, ico) => {
+      const x = boton(texto, "peque solo-icono " + clase, ico);
+      x.title = texto; x.setAttribute("aria-label", texto + " «" + a.nombre + "»");
+      return x;
     };
-    const editar = boton("Editar", "peque");
-    editar.onclick = () => { rellenar(a); f.scrollIntoView({ behavior: "smooth" }); };
+    // Estado del acto. Celebrado es definitivo: se muestra fijo y el acto ya no se elimina
+    if (pendiente) info.append(crear("span", "⚠ Pendiente de cerrar", "aviso-cierre"));
+    if (a.celebrado) info.append(crear("span", "✓ Celebrado", "estado asistio sello"));
+    else {
+      const actual = a.anulado ? "anulado" : "programado";
+      const empezado = a.ini <= Date.now();
+      const est = crear("select", "", "estado-acto " + actual);
+      est.setAttribute("aria-label", "Estado de «" + a.nombre + "»");
+      [["programado", empezado ? "Sin cerrar" : "Programado", false], ["celebrado", "Celebrado", !empezado], ["anulado", "Anulado", false]].forEach(([v, t, no]) => {
+        const o = crear("option", t); o.value = v; o.disabled = no; est.append(o);
+      });
+      est.value = actual;
+      est.onchange = async () => {
+        const nuevo = est.value;
+        est.disabled = true; est.blur();
+        if (!await cambiarEstado(a, nuevo)) { est.disabled = false; est.value = actual; }
+      };
+      info.append(est);
+    }
+    const editar = icoBoton("Editar", "suave", "lapiz");
+    editar.onclick = () => { rellenar(a); abrir(true); f.scrollIntoView({ behavior: "smooth", block: "center" }); };
     const bt = crear("div", "", "botones");
-    bt.append(editar, b);
+    const borrar = icoBoton("Eliminar", "suave peligro", "papelera");
+    borrar.onclick = async () => {
+      if (!confirm("¿Eliminar «" + a.nombre + "»?\n\nDesaparecerá de la aplicación junto con su asistencia y no podrás deshacerlo desde aquí.")) return;
+      borrar.disabled = true; estado("Eliminando…", "cargando");
+      try { await pedir({ accion: "borrarActo", acto: a.id }); recargar(); }
+      catch (e) { borrar.disabled = false; estado(e.message, "error"); }
+    };
+    bt.append(editar);
+    if (!a.celebrado) bt.append(borrar);
     fila.append(info, bt);
     c.append(fila);
   });

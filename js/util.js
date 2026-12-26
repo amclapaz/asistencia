@@ -66,5 +66,8 @@ export function fechaHora(t) {
   return d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 }
 
+/** Ya terminó y nadie lo ha marcado como celebrado ni anulado: un administrador tiene que cerrarlo. */
+export const pendienteDeCerrar = a => !a.anulado && !a.celebrado && a.fin < Date.now();
+
 export const ETIQUETA = { asistio: "Asistió", corroborar: "Por corroborar", no: "No asistió" };
 export function insigniaEstado(estado) { return crear("span", ETIQUETA[estado] || estado, "estado " + estado); }

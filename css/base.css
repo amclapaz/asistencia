@@ -25,6 +25,14 @@
   :focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
 
   /* Solo para lectores de pantalla (etiquetas que no se ven) */
+  /* Móvil: letra y márgenes algo más contenidos para ver más de un vistazo. Los campos siguen a 16px para que iOS no haga zoom */
+  @media (max-width: 699px) {
+    body { font-size: .9375rem; line-height: 1.45; }
+    h1 { font-size: 1.25rem; margin: var(--e2) 0; }
+    h2 { font-size: 1.05rem; margin: var(--e3) 0 var(--e2); }
+    .nota { font-size: .84rem; }
+  }
+
   .sr {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
