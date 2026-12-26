@@ -19,5 +19,15 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
 5. En la consola de Google Cloud, el cliente OAuth ya admite el origen `https://amclapaz.github.io` (el mismo de la plataforma de partituras).
 6. Responsables de lista (opcional): añadir su correo y nombre en la pestaña `Responsables`.
 
+## Ramas y pruebas
+- `main` es lo que se publica (GitHub Pages sirve solo `main`). `develop` es la rama de pruebas. Nunca se sube directo a `main`.
+- Flujo: `develop` -> rama `feat/...` -> PR a `develop` -> probar en local -> PR de `develop` a `main`.
+- Probar en local: `git switch develop && git pull`, luego `python -m http.server 8000` (o Live Server) y abrir `http://localhost:8000/` (siempre `localhost`, no `127.0.0.1`).
+  El cliente OAuth de Google debe tener autorizados `http://localhost` y `http://localhost:PUERTO` de cada puerto que se use; si sale `origin_mismatch`, falta alguno.
+  Con usuario y contraseña se entra desde cualquier origen.
+- La web local usa el servidor y la hoja REALES. En pruebas, crear un acto «Prueba» y anularlo después.
+  Un cambio en `servidor/Codigo.gs` afecta a producción en cuanto se publica versión nueva en Apps Script, aunque la web siga en `develop`.
+- Desde la plataforma de partituras se llega aquí con el botón «Asistencia a actos» (sesiones independientes).
+
 ## Estructura
 `index.html` · `config.js` · `css/` (capas tokens/base/componentes/vistas) · `js/` (`main`, `sesion`, `api`, `router`, `estado`, `util`, `vistas/{inicio,lista,admin}`) · `servidor/Codigo.gs`.
