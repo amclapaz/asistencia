@@ -1,5 +1,5 @@
-// Pantallas del administrador: actos, discrepancias y resumen.
-import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
+// Pantallas del administrador: actos, discrepancias y ficha de un músico (el resumen está en informes.js).
+import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
 import { ir } from "../router.js";
@@ -16,6 +16,8 @@ export async function pintarActos(c, mio) {
 
   const f = crear("form", "", "nuevo-acto");
   const nombre = campo("Nombre (p. ej. Procesión del Corpus)", "Nombre del acto"); nombre.maxLength = 80;
+  const tipo = crear("select"); tipo.required = true;
+  [["", "Elige el tipo…"], ["Procesión", "Procesión"], ["Concierto", "Concierto"], ["Ensayo", "Ensayo"], ["Otro", "Otro"]].forEach(([v, t]) => { const o = crear("option", t); o.value = v; tipo.append(o); });
   const lab = (t, el) => { const l = crear("label", t); l.append(el); return l; };
   const ini = crear("input"); ini.type = "datetime-local"; ini.required = true;
   const fin = crear("input"); fin.type = "datetime-local"; fin.required = true;
@@ -25,13 +27,13 @@ export async function pintarActos(c, mio) {
   const marcas = d.instrumentos.map(i => { const l = crear("label", "", "check"); const k = crear("input"); k.type = "checkbox"; k.value = i; l.append(k, " " + i); checks.append(l); return k; });
   chkTodos.onchange = () => { checks.hidden = chkTodos.checked; };
   const ok = boton("Crear acto", "accion"); ok.type = "submit";
-  f.append(nombre, lab("Inicio", ini), lab("Fin", fin), todos, checks, ok);
+  f.append(nombre, lab("Tipo de acto", tipo), lab("Inicio", ini), lab("Fin", fin), todos, checks, ok);
   f.onsubmit = async ev => {
     ev.preventDefault();
     const convoca = chkTodos.checked ? [] : marcas.filter(k => k.checked).map(k => k.value);
     if (!chkTodos.checked && !convoca.length) { estado("Elige al menos un instrumento.", "error"); return; }
     ok.disabled = true; estado("Creando…", "cargando");
-    try { await pedir({ accion: "crearActo", nombre: nombre.value, inicio: ini.value, fin: fin.value, convoca }); ir({ v: "actos" }); }
+    try { await pedir({ accion: "crearActo", nombre: nombre.value, tipo: tipo.value, inicio: ini.value, fin: fin.value, convoca }); ir({ v: "actos" }); }
     catch (e) { ok.disabled = false; estado(e.message, "error"); }
   };
   c.append(f, crear("h2", "Actos creados"));
@@ -39,7 +41,7 @@ export async function pintarActos(c, mio) {
   d.actos.forEach(a => {
     const fila = crear("div", "", "acto-fila" + (a.anulado ? " anulado" : ""));
     const info = crear("div", "", "info");
-    info.append(crear("strong", a.nombre + (a.anulado ? " (anulado)" : "")), crear("small", fechaHora(a.ini) + " · " + (a.convoca === "TODOS" ? "Todos" : a.convoca.replace(/;/g, ", "))));
+    info.append(crear("strong", a.nombre + (a.anulado ? " (anulado)" : "")), crear("small", fechaHora(a.ini) + (a.tipo ? " · " + a.tipo : "") + " · " + (a.convoca === "TODOS" ? "Todos" : a.convoca.replace(/;/g, ", "))));
     const b = boton(a.anulado ? "Reactivar" : "Anular", "peque" + (a.anulado ? "" : " rojo"));
     b.onclick = async () => {
       if (!a.anulado && !confirm("¿Anular «" + a.nombre + "»? Las marcas ya hechas se conservan.")) return;
@@ -80,50 +82,6 @@ export async function pintarDiscrepancias(c, mio) {
     fila.append(info, nota, bt);
     c.append(fila);
   });
-}
-
-// ---------- Resumen por músico ----------
-let busquedaResumen = ""; // se conserva al volver de una ficha
-
-export async function pintarResumen(c, mio) {
-  c.append(botonAtras("Inicio"), esqueleto(5));
-  let r;
-  try { r = await pedir({ accion: "resumen" }); }
-  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
-  if (mio !== S.turno) return;
-  c.replaceChildren(botonAtras("Inicio"), crear("h1", "Resumen de asistencia"));
-  c.append(crear("p", r.actos + " actos ya celebrados. Solo cuentan los actos a los que cada persona estaba convocada. Pulsa un nombre para ver su ficha.", "nota"));
-  const t = crear("table", "", "resumen");
-  const cab = crear("tr");
-  [["Músico", ""], ["Asistidos", "num"], ["Convocados", "num"], ["%", "num"], ["Por corroborar", "num"]].forEach(([h, cl]) => cab.append(crear("th", h, cl)));
-  t.append(cab);
-  const filas = [];
-  r.filas.forEach(f => {
-    const tr = crear("tr");
-    const pct = f.convocados ? Math.round(100 * f.asistidos / f.convocados) + " %" : "—";
-    const n = crear("td");
-    const ver = crear("button", f.nombre, "enlace-fila");
-    ver.type = "button";
-    ver.onclick = () => ir({ v: "ficha", persona: f.persona });
-    n.append(ver, crear("small", " " + f.instrumentos, "nota"));
-    tr.append(n, crear("td", String(f.asistidos), "num"), crear("td", String(f.convocados), "num"), crear("td", pct, "num"), crear("td", f.porCorroborar ? String(f.porCorroborar) : "", "num"));
-    t.append(tr);
-    filas.push({ el: tr, clave: normalizar(f.nombre + " " + f.instrumentos) });
-  });
-
-  const buscador = campo("Buscar por nombre o instrumento…", "Buscar músico");
-  buscador.type = "search";
-  buscador.value = busquedaResumen;
-  const vacio = crear("p", "No hay ningún músico que coincida.", "nota");
-  const filtrar = () => {
-    busquedaResumen = buscador.value;
-    const q = normalizar(busquedaResumen.trim());
-    filas.forEach(x => { x.el.hidden = !x.clave.includes(q); });
-    vacio.hidden = filas.some(x => !x.el.hidden);
-  };
-  buscador.oninput = filtrar;
-  filtrar();
-  c.append(buscador, t, vacio);
 }
 
 // ---------- Ficha de un músico: todos sus actos con el detalle, y su historial de cambios ----------
