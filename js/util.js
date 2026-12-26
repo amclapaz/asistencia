@@ -45,8 +45,10 @@ export function esqueleto(n = 4) {
   return d;
 }
 
-export function botonAtras(texto) {
-  const b = boton((texto || "Atrás").replace(/^‹\s*/, ""), "volver", "izquierda");
+const PANTALLAS = { inicio: "Inicio", actos: "Actos", discrepancias: "Discrepancias", resumen: "Resumen", lista: "Lista", ficha: "Ficha" };
+/** Lleva el nombre de la pantalla a la que de verdad se vuelve. */
+export function botonAtras() {
+  const b = boton(PANTALLAS[(history.state || {}).desde] || "Inicio", "volver", "izquierda");
   b.onclick = () => history.back();
   return b;
 }

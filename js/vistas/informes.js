@@ -1,9 +1,7 @@
 // Resumen de asistencia (solo administradores): cuadrante músico × acto, por músico, por acto y por cuerda, con filtros y exportación.
 // El servidor manda una vez el detalle de cada acto; los filtros y totales se calculan aquí, al instante.
 import { crear, boton, campo, esqueleto, estado, fechaHora, botonAtras, normalizar } from "../util.js";
-import { S } from "../estado.js";
-import { pedir } from "../api.js";
-import { ir } from "../router.js";
+import { ir, consultar } from "../router.js";
 import { crearExcel } from "../excel.js";
 
 // Se conserva al volver de una ficha o de una lista
@@ -93,12 +91,12 @@ function tabla(cabeceras, filas) {
 const enlace = (texto, ruta) => { const b = crear("button", texto, "enlace-fila"); b.type = "button"; b.onclick = () => ir(ruta); return b; };
 
 export async function pintarResumen(c, mio) {
-  c.append(botonAtras("Inicio"), esqueleto(5));
-  let r;
-  try { r = await pedir({ accion: "resumen" }); }
-  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
-  if (mio !== S.turno) return;
-  c.replaceChildren(botonAtras("Inicio"), crear("h1", "Resumen de asistencia"));
+  c.append(botonAtras(), esqueleto(5));
+  await consultar({ accion: "resumen" }, mio, r => dibujarResumen(c, r));
+}
+
+function dibujarResumen(c, r) {
+  c.replaceChildren(botonAtras(), crear("h1", "Resumen de asistencia"));
   if (!r.detalle) { estado("Falta publicar la versión nueva del servidor en Apps Script.", "error"); return; }
 
   const periodo = selector("Periodo", [["anio", "Este año"], ["anterior", "Año anterior"], ["todo", "Todo"], ["fechas", "Entre fechas"]], vista.periodo);

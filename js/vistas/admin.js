@@ -2,17 +2,17 @@
 import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
-import { ir } from "../router.js";
+import { ir, recargar, consultar, pintarBarra } from "../router.js";
 import { guardarDatos } from "../sesion.js";
 
 // ---------- Actos: crear y anular ----------
 export async function pintarActos(c, mio) {
-  c.append(botonAtras("Inicio"), esqueleto(3));
-  let d;
-  try { d = await pedir({}); guardarDatos(d); }
-  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
-  if (mio !== S.turno) return;
-  c.replaceChildren(botonAtras("Inicio"), crear("h1", "Actos"));
+  c.append(botonAtras(), esqueleto(3));
+  await consultar({}, mio, d => { guardarDatos(d); dibujarActos(c, d); }, S.datos && S.datos.admin ? S.datos : null);
+}
+
+function dibujarActos(c, d) {
+  c.replaceChildren(botonAtras(), crear("h1", "Actos"));
 
   const f = crear("form", "", "nuevo-acto");
   const nombre = campo("Nombre (p. ej. Procesión del Corpus)", "Nombre del acto"); nombre.maxLength = 80;
@@ -53,7 +53,7 @@ export async function pintarActos(c, mio) {
     const convoca = chkTodos.checked ? [] : marcas.filter(k => k.checked).map(k => k.value);
     if (!chkTodos.checked && !convoca.length) { estado("Elige al menos un instrumento.", "error"); return; }
     ok.disabled = true; estado("Guardando…", "cargando");
-    try { await pedir({ accion: editando ? "editarActo" : "crearActo", acto: editando, nombre: nombre.value, tipo: tipo.value, inicio: ini.value, fin: fin.value, convoca }); ir({ v: "actos" }); }
+    try { await pedir({ accion: editando ? "editarActo" : "crearActo", acto: editando, nombre: nombre.value, tipo: tipo.value, inicio: ini.value, fin: fin.value, convoca }); recargar(); }
     catch (e) { ok.disabled = false; estado(e.message, "error"); }
   };
   c.append(f, crear("h2", "Actos creados"));
@@ -66,7 +66,7 @@ export async function pintarActos(c, mio) {
     b.onclick = async () => {
       if (!a.anulado && !confirm("¿Anular «" + a.nombre + "»? Las marcas ya hechas se conservan.")) return;
       b.disabled = true;
-      try { await pedir({ accion: "anularActo", acto: a.id, anulado: !a.anulado }); ir({ v: "actos" }); }
+      try { await pedir({ accion: "anularActo", acto: a.id, anulado: !a.anulado }); recargar(); }
       catch (e) { b.disabled = false; estado(e.message, "error"); }
     };
     const editar = boton("Editar", "peque");
@@ -80,12 +80,16 @@ export async function pintarActos(c, mio) {
 
 // ---------- Discrepancias ----------
 export async function pintarDiscrepancias(c, mio) {
-  c.append(botonAtras("Inicio"), esqueleto(3));
-  let r;
-  try { r = await pedir({ accion: "discrepancias" }); }
-  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
-  if (mio !== S.turno) return;
-  c.replaceChildren(botonAtras("Inicio"), crear("h1", "Discrepancias"));
+  c.append(botonAtras(), esqueleto(3));
+  await consultar({ accion: "discrepancias" }, mio, r => dibujarDiscrepancias(c, r));
+}
+
+/** El número de la barra sigue a lo que hay en pantalla. */
+function contarDiscrepancias(n) { if (S.datos) { S.datos.discrepancias = n; pintarBarra(); } }
+
+function dibujarDiscrepancias(c, r) {
+  contarDiscrepancias(r.discrepancias.length);
+  c.replaceChildren(botonAtras(), crear("h1", "Discrepancias"));
   c.append(crear("p", "El músico marcó «Estoy aquí» pero no está marcado en la lista. Tu decisión es la definitiva y las marcas originales se conservan.", "nota"));
   if (!r.discrepancias.length) c.append(crear("p", "No hay nada por corroborar.", "msg ok"));
   r.discrepancias.forEach(x => {
@@ -98,7 +102,7 @@ export async function pintarDiscrepancias(c, mio) {
       const b = boton(t, cl);
       b.onclick = async () => {
         bt.querySelectorAll("button").forEach(k => { k.disabled = true; });
-        try { await pedir({ accion: "resolver", acto: x.acto, persona: x.persona, decision: dec, nota: nota.value }); fila.remove(); estado("Decisión guardada.", "ok"); }
+        try { await pedir({ accion: "resolver", acto: x.acto, persona: x.persona, decision: dec, nota: nota.value }); fila.remove(); contarDiscrepancias(Math.max(0, ((S.datos || {}).discrepancias || 1) - 1)); estado("Decisión guardada.", "ok"); }
         catch (e) { bt.querySelectorAll("button").forEach(k => { k.disabled = false; }); estado(e.message, "error"); }
       };
       bt.append(b);
@@ -112,12 +116,12 @@ export async function pintarDiscrepancias(c, mio) {
 const hora = t => new Date(t).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export async function pintarFicha(c, mio, ruta) {
-  c.append(botonAtras("Resumen"), esqueleto(4));
-  let r;
-  try { r = await pedir({ accion: "ficha", persona: ruta.persona }); }
-  catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
-  if (mio !== S.turno) return;
-  c.replaceChildren(botonAtras("Resumen"), crear("h1", r.persona.nombre));
+  c.append(botonAtras(), esqueleto(4));
+  await consultar({ accion: "ficha", persona: ruta.persona }, mio, r => dibujarFicha(c, r));
+}
+
+function dibujarFicha(c, r) {
+  c.replaceChildren(botonAtras(), crear("h1", r.persona.nombre));
   c.append(crear("p", r.persona.instrumentos + " · " + r.persona.correo, "nota"));
 
   const t = r.totales;
