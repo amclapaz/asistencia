@@ -9,7 +9,7 @@ import { guardarDatos } from "../sesion.js";
 /** Pide confirmación y lo guarda. Devuelve false si no se ha cambiado. «Celebrado» es definitivo. */
 export async function cambiarEstado(a, nuevo) {
   const pregunta = {
-    celebrado: "¿Marcar «" + a.nombre + "» como celebrado?\n\nEs definitivo: ya no se podrá eliminar ni anular.",
+    celebrado: "¿Marcar «" + a.nombre + "» como celebrado?\n\nEs definitivo: " + (a.tipo === "Prueba" ? "ya no se podrá editar ni anular (por ser una prueba, sí eliminar)." : "ya no se podrá eliminar ni anular."),
     anulado: "¿Anular «" + a.nombre + "»? Las marcas ya hechas se conservan."
   }[nuevo];
   if (pregunta && !confirm(pregunta)) return false;
@@ -35,7 +35,7 @@ function dibujarActos(c, d) {
   f.hidden = true;
   const nombre = campo("Nombre (p. ej. Procesión del Corpus)", "Nombre del acto"); nombre.maxLength = 80;
   const tipo = crear("select"); tipo.required = true;
-  [["", "Elige el tipo…"], ["Procesión", "Procesión"], ["Concierto", "Concierto"], ["Ensayo", "Ensayo"], ["Otro", "Otro"]].forEach(([v, t]) => { const o = crear("option", t); o.value = v; tipo.append(o); });
+  [["", "Elige el tipo…"], ["Procesión", "Procesión"], ["Concierto", "Concierto"], ["Ensayo", "Ensayo"], ["Otro", "Otro"], ["Prueba", "Prueba (se puede eliminar siempre)"]].forEach(([v, t]) => { const o = crear("option", t); o.value = v; tipo.append(o); });
   const lab = (t, el) => { const l = crear("label", t, "campo"); l.append(el); return l; };
   const ini = crear("input"); ini.type = "datetime-local"; ini.required = true;
   const fin = crear("input"); fin.type = "datetime-local"; fin.required = true;
@@ -119,8 +119,13 @@ function dibujarActos(c, d) {
       try { await pedir({ accion: "borrarActo", acto: a.id }); recargar(); }
       catch (e) { borrar.disabled = false; estado(e.message, "error"); }
     };
-    bt.append(editar);
-    if (!a.celebrado) bt.append(borrar);
+    // Un acto celebrado ya no se edita ni se elimina: solo se corrige su lista
+    if (a.celebrado) {
+      const lista = icoBoton("Ver lista", "suave", "usuarios");
+      lista.onclick = () => ir({ v: "lista", acto: a.id });
+      bt.append(lista);
+      if (a.tipo === "Prueba") bt.append(borrar);
+    } else bt.append(editar, borrar);
     fila.append(info, bt);
     c.append(fila);
   });
@@ -137,25 +142,36 @@ function contarDiscrepancias(n) { if (S.datos) { S.datos.discrepancias = n; pint
 
 function dibujarDiscrepancias(c, r) {
   contarDiscrepancias(r.discrepancias.length);
-  c.replaceChildren(botonAtras(), crear("h1", "Discrepancias"));
-  c.append(crear("p", "El músico marcó «Estoy aquí» pero no está marcado en la lista. Tu decisión es la definitiva y las marcas originales se conservan.", "nota"));
-  if (!r.discrepancias.length) c.append(crear("p", "No hay nada por corroborar.", "msg ok"));
+  c.replaceChildren(botonAtras(), crear("h1", "Por validar"));
+  c.append(crear("p", "Han marcado «Estoy aquí», pero no están en la lista. Lo que valides es definitivo y las marcas originales se conservan.", "nota"));
+  const nada = () => c.append(crear("p", "No hay nada por validar.", "msg ok"));
+  if (!r.discrepancias.length) nada();
   r.discrepancias.forEach(x => {
-    const fila = crear("div", "", "acto-fila");
+    const fila = crear("div", "", "discrepancia");
+    const arriba = crear("div", "", "acto-fila compacta");
     const info = crear("div", "", "info");
     info.append(crear("strong", x.nombre), crear("small", x.actoNombre + " · " + fechaHora(x.ini) + (x.cerrado ? "" : " · plazo abierto")));
-    const nota = campo("Nota (opcional)", "Nota de la decisión"); nota.maxLength = 300;
+    const nota = campo("Nota (opcional)", "Nota de la validación"); nota.maxLength = 300; nota.hidden = true;
+    const conNota = crear("button", "+ Nota", "enlace-nota");
+    conNota.type = "button";
+    conNota.onclick = () => { nota.hidden = false; conNota.hidden = true; nota.focus(); };
+    info.append(conNota);
     const bt = crear("div", "", "botones");
-    [["Asistió", "SI", "accion"], ["No asistió", "NO", "accion gris"]].forEach(([t, dec, cl]) => {
+    [["Asistió", "SI", "peque", "Asistió"], ["No", "NO", "peque suave", "No asistió"]].forEach(([t, dec, cl, largo]) => {
       const b = boton(t, cl);
+      b.setAttribute("aria-label", largo + ": " + x.nombre);
       b.onclick = async () => {
         bt.querySelectorAll("button").forEach(k => { k.disabled = true; });
-        try { await pedir({ accion: "resolver", acto: x.acto, persona: x.persona, decision: dec, nota: nota.value }); fila.remove(); contarDiscrepancias(Math.max(0, ((S.datos || {}).discrepancias || 1) - 1)); estado("Decisión guardada.", "ok"); }
-        catch (e) { bt.querySelectorAll("button").forEach(k => { k.disabled = false; }); estado(e.message, "error"); }
+        // El servidor tarda unos segundos: se avisa en el propio botón y arriba
+        b.querySelector(".txt").textContent = "Validando…";
+        estado("Validando a " + x.nombre + "…", "cargando");
+        try { await pedir({ accion: "resolver", acto: x.acto, persona: x.persona, decision: dec, nota: nota.value }); fila.remove(); if (!c.querySelector(".discrepancia")) nada(); contarDiscrepancias(Math.max(0, ((S.datos || {}).discrepancias || 1) - 1)); estado("Validado.", "ok"); }
+        catch (e) { bt.querySelectorAll("button").forEach(k => { k.disabled = false; }); b.querySelector(".txt").textContent = t; estado(e.message, "error"); }
       };
       bt.append(b);
     });
-    fila.append(info, nota, bt);
+    arriba.append(info, bt);
+    fila.append(arriba, nota);
     c.append(fila);
   });
 }
@@ -183,12 +199,12 @@ function dibujarFicha(c, r) {
 
   const t = r.totales;
   const pct = t.convocados ? Math.round(100 * t.asistio / t.convocados) + " %" : "—";
-  c.append(crear("p", "Asistió a " + t.asistio + " de " + t.convocados + " actos (" + pct + ") · por corroborar: " + t.corroborar + " · no asistió: " + t.no + ". Los actos anulados y los que aún no han empezado no cuentan.", "msg info"));
+  c.append(crear("p", "Asistió a " + t.asistio + " de " + t.convocados + " actos (" + pct + ") · por validar: " + t.corroborar + " · no asistió: " + t.no + ". Solo cuentan los actos celebrados.", "msg info"));
 
   // Filtro por estado
   const filtro = crear("select");
   filtro.setAttribute("aria-label", "Filtrar por estado");
-  [["", "Todos los actos"], ["asistio", "Asistió"], ["corroborar", "Por corroborar"], ["no", "No asistió"]].forEach(([v, tx]) => { const o = crear("option", tx); o.value = v; filtro.append(o); });
+  [["", "Todos los actos"], ["asistio", "Asistió"], ["corroborar", "Por validar"], ["no", "No asistió"]].forEach(([v, tx]) => { const o = crear("option", tx); o.value = v; filtro.append(o); });
   c.append(filtro);
 
   const caja = crear("div");
@@ -213,18 +229,18 @@ function dibujarFicha(c, r) {
 }
 
 function filaFicha(f) {
-  const fila = crear("div", "", "acto-fila" + (f.anulado ? " anulado" : ""));
+  const fila = crear("div", "", "acto-fila compacta" + (f.anulado ? " anulado" : ""));
   const info = crear("div", "", "info");
-  info.append(crear("strong", f.nombre + (f.anulado ? " (anulado)" : f.futuro ? " (aún no ha empezado)" : "")), crear("small", fechaHora(f.ini)));
+  info.append(crear("strong", f.nombre + (f.anulado ? " (anulado)" : f.futuro ? " (aún no ha empezado)" : f.celebrado ? "" : " (sin cerrar)")), crear("small", fechaHora(f.ini)));
   const det = crear("div", "", "detalle");
   det.append(
     crear("small", "Músico: " + (f.musico ? "marcó " + hora(f.musico) : "no marcó")),
     crear("small", "Administración: " + (f.admin ? "marcó " + f.adminQuien + " · " + hora(f.admin) : "no marcó")));
-  if (f.decision) det.append(crear("small", "Decisión final: " + (f.decision === "SI" ? "asistió" : "no asistió") + " (" + f.decidio + ", " + hora(f.decidioHora) + ")" + (f.nota ? " · " + f.nota : "")));
+  if (f.decision) det.append(crear("small", "Validado: " + (f.decision === "SI" ? "asistió" : "no asistió") + " (" + f.decidio + ", " + hora(f.decidioHora) + ")" + (f.nota ? " · " + f.nota : "")));
   info.append(det);
   const bt = crear("div", "", "botones");
   bt.append(insigniaEstado(f.estado));
-  if (!f.anulado) { const b = boton("Ver lista", "peque"); b.onclick = () => ir({ v: "lista", acto: f.acto }); bt.append(b); }
+  if (!f.anulado) { const b = boton("Ver lista", "peque suave solo-icono", "usuarios"); b.title = "Ver lista"; b.setAttribute("aria-label", "Ver lista de " + f.nombre); b.onclick = () => ir({ v: "lista", acto: f.acto }); bt.append(b); }
   fila.append(info, bt);
   return fila;
 }

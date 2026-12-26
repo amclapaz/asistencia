@@ -59,6 +59,7 @@
   .estado-acto { display: block; width: auto; min-height: 34px; margin: var(--e1) 0 0; padding: 0 var(--e2); font-weight: 600; border-radius: 999px; }
   .acto-fila.pendiente { border-color: var(--aviso-borde); border-left-width: 4px; }
   .aviso-cierre { display: block; font-size: .8rem; font-weight: 700; }
+  .acto-fila .aviso-hora { display: block; }
   .sello { display: inline-block; margin-top: var(--e1); }
   .estado-acto.anulado { color: var(--peligro-texto); }
   .nuevo-acto { display: grid; gap: var(--e2); max-width: 30rem; margin: var(--e2) 0 var(--e3); padding: var(--e3); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); }
@@ -69,11 +70,21 @@
   .nuevo-acto .checks { margin: 0; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); }
   .form-botones { display: flex; gap: var(--e2); }
   .form-botones .accion { flex: 1; margin: 0; }
-  .persona-fila { display: flex; align-items: center; gap: var(--e3); min-height: var(--tap); padding: var(--e1) var(--e3); margin-bottom: var(--e1);
+  .persona-fila { display: flex; align-items: center; gap: var(--e2); min-height: var(--tap); padding: 2px var(--e2) 2px var(--e3); margin-bottom: 3px; line-height: 1.3;
     background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-s); cursor: pointer; }
   .persona-fila .info { flex: 1; min-width: 0; }
   .persona-fila small { display: block; color: var(--suave); }
   .persona-fila input[type="checkbox"] { flex: none; }
+  .persona-fila .estado { flex: none; font-size: .72rem; }
+  .persona-fila:not(.decidido) .estado.no { display: none; }
+  .filtro-sin { flex: none; display: flex; align-items: center; min-height: var(--tap); margin-bottom: var(--e2); padding: 0 var(--e2); font-size: .85rem; white-space: nowrap;
+    background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-s); cursor: pointer; }
+  /* Lo que está pasando se ve aunque se haya bajado por la pantalla */
+  #estado.cargando, #estado.ok, #estado.error { position: sticky; top: calc(var(--alto-cabecera, 53px) + var(--e1)); z-index: 3; box-shadow: var(--sombra); }
+  .discrepancia { margin-bottom: var(--e1); }
+  .discrepancia .acto-fila { margin: 0; }
+  .discrepancia input { margin: var(--e1) 0 0; }
+  .enlace-nota { display: block; min-height: 28px; padding: 0; font: inherit; font-size: .8rem; color: var(--enlace); background: none; border: 0; cursor: pointer; }
   .resumen { width: 100%; border-collapse: collapse; margin-top: var(--e3); }
   .resumen th, .resumen td { text-align: left; padding: var(--e2); border-bottom: 1px solid var(--borde); }
   .resumen td.num, .resumen th.num { text-align: right; white-space: nowrap; }
@@ -119,7 +130,7 @@
   .por-acto .enlace-fila { flex: 1; min-width: 0; min-height: 36px; font-weight: 400; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .por-acto strong { flex: none; }
   h3 { font-size: 1rem; color: var(--suave); margin: var(--e3) 0 var(--e2); }
-  .cuenta { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--e2) 0; background: var(--fondo); font-weight: 700; }
+  .cuenta { position: sticky; top: var(--alto-cabecera, 53px); z-index: 2; margin: 0; padding: var(--e2) 0; background: var(--fondo); font-weight: 700; }
   .grupo { font-size: 1rem; margin: var(--e3) 0 var(--e2); }
   .persona-fila.fallo { border-color: var(--peligro-texto); border-width: 2px; }
   details.historial > summary::before { content: "▸"; margin-right: var(--e2); }

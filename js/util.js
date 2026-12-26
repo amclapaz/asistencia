@@ -52,7 +52,7 @@ export function esqueleto(n = 4) {
   return d;
 }
 
-const PANTALLAS = { inicio: "Inicio", actos: "Actos", discrepancias: "Discrepancias", resumen: "Resumen", lista: "Lista", ficha: "Ficha" };
+const PANTALLAS = { inicio: "Inicio", actos: "Actos", discrepancias: "Por validar", resumen: "Resumen", lista: "Lista", ficha: "Ficha" };
 /** Lleva el nombre de la pantalla a la que de verdad se vuelve. */
 export function botonAtras() {
   const b = boton(PANTALLAS[(history.state || {}).desde] || "Inicio", "volver", "izquierda");
@@ -69,5 +69,5 @@ export function fechaHora(t) {
 /** Ya terminó y nadie lo ha marcado como celebrado ni anulado: un administrador tiene que cerrarlo. */
 export const pendienteDeCerrar = a => !a.anulado && !a.celebrado && a.fin < Date.now();
 
-export const ETIQUETA = { asistio: "Asistió", corroborar: "Por corroborar", no: "No asistió" };
+export const ETIQUETA = { asistio: "Asistió", corroborar: "Por validar", no: "No asistió" };
 export function insigniaEstado(estado) { return crear("span", ETIQUETA[estado] || estado, "estado " + estado); }

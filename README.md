@@ -5,9 +5,9 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
 
 ## Reglas
 - Cada músico tiene dos marcas por acto: la suya («Estoy aquí») y la del administrador/responsable.
-- Estado: marca del administrador o responsable = asistió (aunque el músico no haya marcado) · solo la del músico = por corroborar · ninguna = no asistió. La decisión del administrador prevalece y se guarda aparte.
+- Estado: marca del administrador o responsable = asistió (aunque el músico no haya marcado) · solo la del músico = por validar · ninguna = no asistió. La validación del administrador prevalece y se guarda aparte.
 - La identidad sale siempre de la sesión del servidor. Un músico solo marca la suya y solo ve la suya.
-- Un acto está programado, celebrado o anulado (lo cambia un administrador). Marcarlo como celebrado es definitivo: ya no se elimina ni se anula. Los terminados sin cerrar se avisan a los administradores.
+- Un acto está programado, celebrado o anulado (lo cambia un administrador). Marcarlo como celebrado es definitivo: ya no se edita, se elimina ni se anula (su lista sí se puede corregir). Solo los celebrados cuentan en el resumen y en los porcentajes. Los actos de tipo «Prueba» funcionan igual, pero se pueden eliminar aunque estén celebrados. Los terminados sin cerrar se avisan a los administradores.
 - La pestaña `Historial` guarda quién cambió qué y cuándo. No se borran filas: un acto eliminado por un administrador desaparece de la aplicación, pero queda en la hoja como `BORRADO` (para recuperarlo, vaciar su columna «Anulado»).
 
 ## Puesta en marcha (una vez)

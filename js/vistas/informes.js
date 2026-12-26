@@ -64,7 +64,7 @@ function descargar(nombre, filas, opciones) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const MARCA = { A: ["✓", "asistio", "Asistió", "Sí"], N: ["✗", "no", "No asistió", "No"], C: ["?", "corroborar", "Por corroborar", "?"] };
+const MARCA = { A: ["✓", "asistio", "Asistió", "Sí"], N: ["✗", "no", "No asistió", "No"], C: ["?", "corroborar", "Por validar", "?"] };
 
 function selector(etiqueta, opciones, valor) {
   const s = crear("select");
@@ -139,6 +139,7 @@ function dibujarResumen(c, r) {
     botones.forEach(x => { x.b.setAttribute("aria-pressed", x.id === vista.pestana); });
     const d = calcular(r.personas, actosFiltrados(r.detalle));
     nota.textContent = d.actos.length + (d.actos.length === 1 ? " acto celebrado" : " actos celebrados") + " · solo cuentan las convocatorias";
+    if (r.sinCerrar) nota.append(crear("strong", " · ⚠ " + r.sinCerrar + " sin cerrar no " + (r.sinCerrar === 1 ? "cuenta" : "cuentan"), "aviso-cierre"));
     caja.replaceChildren();
     fijas = 1;
     exportar.hidden = !d.actos.length;
@@ -206,7 +207,7 @@ function dibujarResumen(c, r) {
     };
     fijas = 2;
     buscador.oninput = () => { vista.busca = buscador.value; vista.pagina = 0; filas(); };
-    caja.append(buscador, crear("p", "✓ asistió · ✗ faltó · ? por corroborar · vacío: sin convocar", "nota"), lista);
+    caja.append(buscador, crear("p", "✓ asistió · ✗ faltó · ? por validar · vacío: sin convocar", "nota"), lista);
     filas();
   }
 
@@ -228,12 +229,12 @@ function dibujarResumen(c, r) {
         const datos = crear("span", "", "datos");
         datos.append(crear("span", m.instrumentos, "instrumento"),
           crear("span", m.asistidos + (m.asistidos === 1 ? " asistido" : " asistidos"), "asistidos"));
-        if (m.porCorroborar) datos.append(crear("span", m.porCorroborar + " por corroborar", "estado corroborar"));
+        if (m.porCorroborar) datos.append(crear("span", m.porCorroborar + " por validar", "estado corroborar"));
         b.append(crear("strong", m.nombre), datos);
         return b;
       }));
       if (!visibles.length) lista.append(crear("p", "No hay ningún músico que coincida.", "nota"));
-      hojaExcel = [["Músico", "Instrumentos", "Asistidos", "Convocados", "%", "Por corroborar"],
+      hojaExcel = [["Músico", "Instrumentos", "Asistidos", "Convocados", "%", "Por validar"],
         ...visibles.map(m => [m.nombre, m.instrumentos, m.asistidos, m.convocados, m.pct, m.porCorroborar])];
     };
     buscador.oninput = () => { vista.busca = buscador.value; filas(); };
@@ -259,7 +260,7 @@ function dibujarResumen(c, r) {
       });
       det.append(s, cuerdas);
       // Los nombres solo se ven si se piden
-      [["No asistieron", a.faltan], ["Por corroborar", a.dudosos]].forEach(([titulo, nombres]) => {
+      [["No asistieron", a.faltan], ["Por validar", a.dudosos]].forEach(([titulo, nombres]) => {
         if (!nombres.length) return;
         const sub = crear("details", "", "historial");
         sub.append(crear("summary", titulo + " (" + nombres.length + ")"), crear("p", nombres.join(", "), "nota"));
@@ -268,7 +269,7 @@ function dibujarResumen(c, r) {
       det.append(enlace("Ver lista", { v: "lista", acto: a.id }));
       caja.append(det);
     });
-    hojaExcel = [["Acto", "Fecha", "Tipo", "Asistidos", "Convocados", "%", "Por corroborar", "No asistieron"],
+    hojaExcel = [["Acto", "Fecha", "Tipo", "Asistidos", "Convocados", "%", "Por validar", "No asistieron"],
       ...d.actos.map(a => [a.nombre, dia(a.ini), a.tipo, a.asistidos, a.convocados, a.pct, a.porCorroborar, a.faltan.join(", ")])];
   }
 
