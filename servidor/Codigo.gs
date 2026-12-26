@@ -79,6 +79,7 @@ function accion(p, yo) {
     case 'discrepancias': return soloAdmin(yo) || discrepancias();
     case 'resolver': return soloAdmin(yo) || resolver(p, yo);
     case 'resumen': return soloAdmin(yo) || resumen();
+    case 'ficha': return soloAdmin(yo) || ficha(p);
     default: return { error: 'Acción desconocida.' };
   }
 }
@@ -340,6 +341,46 @@ function resumen() {
     return { persona: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', '), convocados: conv, asistidos: asistio, porCorroborar: porCorroborar };
   }).sort((a, b) => porClave(a.nombre, b.nombre));
   return { filas: filas, actos: actos.length };
+}
+
+/** Nombre legible de un correo (músico o administrador); si no se conoce, el propio correo. */
+let _nombres = null;
+function nombreDe(correo) {
+  if (!_nombres) {
+    _nombres = {};
+    leerPartituras('Admins').forEach(f => { _nombres[limpiar(f[0])] = String(f[1] || '').trim(); });
+    Object.values(musicosMapa()).forEach(m => { _nombres[m.correo] = m.nombre; });
+  }
+  const c = limpiar(correo);
+  return c ? (_nombres[c] || c) : '';
+}
+
+/** Ficha de un músico: todos sus actos con el detalle de cada marca y decisión, y su historial de cambios. */
+function ficha(p) {
+  const per = musicosMapa()[limpiar(p.persona)];
+  if (!per) return { error: 'Esa persona no existe.' };
+  const ahora = Date.now();
+  const actos = leerActos();
+  const asist = leerAsist().filter(x => x.correo === per.correo);
+  const filas = actos.filter(a => convoca(a, per)).sort((a, b) => b.ini - a.ini).map(a => {
+    const f = asist.find(x => x.acto === a.id) || {};
+    return { acto: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, anulado: a.anulado, futuro: a.ini > ahora,
+      estado: estadoDe(!!f.musico, !!f.admin, f.decision || ''),
+      musico: f.musico || 0, admin: f.admin || 0, adminQuien: nombreDe(f.adminQuien),
+      decision: f.decision || '', decidio: nombreDe(f.decidio), decidioHora: f.decidioHora || 0, nota: f.nota || '' };
+  });
+  const cuentan = filas.filter(f => !f.anulado && !f.futuro);
+  const total = e => cuentan.filter(f => f.estado === e).length;
+  const nombreActo = {}; actos.forEach(a => { nombreActo[a.id] = a.nombre; });
+  const cambios = leerHoja('Historial').filter(r => limpiar(r[3]) === per.correo).map(r => ({
+    fecha: ms(r[0]), quien: nombreDe(r[1]), acto: nombreActo[String(r[2])] || String(r[2]),
+    campo: String(r[4]), valor: String(r[5]), nota: String(r[6] || '')
+  })).sort((a, b) => b.fecha - a.fecha).slice(0, 200);
+  return {
+    persona: { correo: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', ') },
+    totales: { convocados: cuentan.length, asistio: total('asistio'), corroborar: total('corroborar'), no: total('no') },
+    filas: filas, cambios: cambios
+  };
 }
 
 // ---------- Sesión propia (token firmado con HMAC) ----------
