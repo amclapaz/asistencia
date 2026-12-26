@@ -13,6 +13,8 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
 1. Crear una hoja de cálculo nueva «Asistencia», compartida solo con los administradores.
 2. Extensiones > Apps Script: pegar `servidor/Codigo.gs`. En Configuración del proyecto > Propiedades del script, añadir `PARTITURAS_ID` (id de la hoja «Partituras»).
    Opcional: `MARGEN_ANTES_MIN` (60) y `MARGEN_DESPUES_H` (6).
+   **Sesión compartida con partituras**: pon en `SESION_SECRETO` el MISMO valor que tiene el servidor de partituras (cópialo a mano de sus propiedades; nunca va en un repo). Así quien entra en partituras y pulsa «Asistencia a actos» no vuelve a iniciar sesión. Si los valores difieren, cada web pide su propio inicio de sesión (no falla nada más).
+   Ejecuta `inicializar()` DESPUÉS de poner el secreto, o no hace nada con él si ya existe.
 3. Ejecutar `autorizar()` y luego `inicializar()` (crea Actos, Asistencias, Historial, Responsables y el secreto de sesión).
 4. Implementar > Nueva implementación > Aplicación web (ejecutar como yo; acceso: cualquiera). Copiar la URL `/exec` en `config.js` (`API_URL`).
    Tras cambiar el código, publicar VERSIÓN NUEVA (la URL no cambia).
@@ -27,7 +29,7 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
   Con usuario y contraseña se entra desde cualquier origen.
 - La web local usa el servidor y la hoja REALES. En pruebas, crear un acto «Prueba» y anularlo después.
   Un cambio en `servidor/Codigo.gs` afecta a producción en cuanto se publica versión nueva en Apps Script, aunque la web siga en `develop`.
-- Desde la plataforma de partituras se llega aquí con el botón «Asistencia a actos» (sesiones independientes).
+- Desde la plataforma de partituras se llega aquí con el botón «Asistencia a actos». Las dos webs comparten origen (`amclapaz.github.io`), así que esta lee la sesión que partituras guarda en `sessionStorage` (`partituras.sesion`) y el servidor la valida con el secreto común. Tras «Salir», o si el servidor la rechaza, no se vuelve a usar en esa pestaña. Solo funciona en la misma pestaña (no en una nueva).
 
 ## Estructura
 `index.html` · `config.js` · `css/` (capas tokens/base/componentes/vistas) · `js/` (`main`, `sesion`, `api`, `router`, `estado`, `util`, `vistas/{inicio,lista,admin}`) · `servidor/Codigo.gs`.

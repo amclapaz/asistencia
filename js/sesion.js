@@ -6,6 +6,11 @@ import { llamar, ganchos } from "./api.js";
 import { pintar } from "./router.js";
 
 const GUARDA = "asistencia.sesion";
+// La plataforma de partituras guarda su sesión en sessionStorage, y las dos webs comparten origen (amclapaz.github.io):
+// si hay sesión allí la usamos para no pedir otro login. Ojo: es la sesión TAL CUAL; el servidor la valida (mismo secreto).
+const GUARDA_PARTITURAS = "partituras.sesion";
+// Tras «Salir» (o si el servidor rechaza la sesión) no se vuelve a tomar la de partituras en esta pestaña
+const NO_COMPARTIR = "asistencia.noCompartir";
 
 function guardar() { try { sessionStorage.setItem(GUARDA, JSON.stringify({ sesion: S.sesion, correo: S.correo, datos: S.datos })); } catch (e) {} }
 
@@ -14,9 +19,19 @@ function recuperar() {
   return null;
 }
 
+/** Sesión de la plataforma de partituras de esta pestaña, si la hay y no la hemos descartado. */
+function sesionDePartituras() {
+  try {
+    if (sessionStorage.getItem(NO_COMPARTIR)) return null;
+    const d = JSON.parse(sessionStorage.getItem(GUARDA_PARTITURAS) || "null");
+    if (d && typeof d.sesion === "string" && d.sesion) return { sesion: d.sesion, correo: d.correo || "" };
+  } catch (e) {}
+  return null;
+}
+
 function cerrarLocal() {
   Object.assign(S, { sesion: "", correo: "", datos: null });
-  try { sessionStorage.removeItem(GUARDA); } catch (e) {}
+  try { sessionStorage.removeItem(GUARDA); sessionStorage.setItem(NO_COMPARTIR, "1"); } catch (e) {}
   $("salir").hidden = true;
   $("contenido").replaceChildren();
   history.replaceState({}, "");
@@ -37,6 +52,7 @@ export function guardarDatos(json) {
 }
 
 function entrar(json) {
+  try { sessionStorage.removeItem(NO_COMPARTIR); } catch (e) {} // quien entra aquí por su cuenta vuelve a poder compartir
   guardarDatos(json);
   $("login").hidden = true;
   $("salir").hidden = false;
@@ -85,9 +101,9 @@ export function iniciarSesionModulo() {
   ganchos.alCaducar = () => { cerrarLocal(); mostrarLogin(); };
   $("salir").onclick = salir;
   $("formclave").onsubmit = alEntrarConClave;
-  const previo = recuperar();
+  const previo = recuperar() || sesionDePartituras(); // la propia primero; si no, la de partituras (sin datos aún)
   if (!previo) return;
-  S.sesion = previo.sesion; S.correo = previo.correo; S.datos = previo.datos;
+  S.sesion = previo.sesion; S.correo = previo.correo; S.datos = previo.datos || null;
   $("login").hidden = true;
   $("salir").hidden = false;
   pintar(history.state || {});

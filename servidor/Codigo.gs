@@ -8,7 +8,9 @@
  *   PARTITURAS_ID      id de la hoja "Partituras"                      (obligatoria)
  *   MARGEN_ANTES_MIN   minutos antes del inicio en que se puede marcar (opcional, 60)      <- PENDIENTE de decidir
  *   MARGEN_DESPUES_H   horas después del fin en que se puede marcar    (opcional, 6)       <- PENDIENTE de decidir
- *   SESION_SECRETO     lo crea inicializar()
+ *   SESION_SECRETO     DEBE SER IGUAL que en el servidor de partituras: así la sesión iniciada allí vale aquí (sin volver a entrar).
+ *                      Copiar el valor a mano de las propiedades del script de partituras. Si no existe, inicializar() crea uno propio
+ *                      (entonces cada web pide su propio inicio de sesión).
  *
  * Pestañas de esta hoja (las crea inicializar()):
  *   Actos         Id | Nombre | Inicio | Fin | Convoca | Creado por | Anulado
@@ -35,7 +37,11 @@ function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
     let correo = '', sesionNueva = '';
-    if (p.sesion) { correo = datosSesion(p.sesion); }
+    if (p.sesion) {
+      const d = datosSesion(p.sesion);
+      if (d && d.d) return responder({ error: 'Tienes que cambiar tu contraseña temporal: hazlo una vez en la plataforma de partituras y vuelve a entrar.', caducada: true });
+      correo = d ? d.c : '';
+    }
     else if (p.token) { correo = verificarCorreo(p.token); if (correo) sesionNueva = crearSesion(correo); }
     else if (p.usuario) {
       const r = entrarConClave(p.usuario, p.clave);
@@ -393,16 +399,18 @@ function secreto() {
 }
 function firmar(texto) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(texto, secreto())); }
 function crearSesion(correo) {
-  const carga = Utilities.base64EncodeWebSafe(JSON.stringify({ c: correo, e: Date.now() + SESION_HORAS * 3600000 }));
+  // Mismo formato que el servidor de partituras ({c, d, e}) para que las sesiones valgan en los dos
+  const carga = Utilities.base64EncodeWebSafe(JSON.stringify({ c: correo, d: 0, e: Date.now() + SESION_HORAS * 3600000 }));
   return carga + '.' + firmar(carga);
 }
+/** Devuelve {c: correo, d: 1 si debe cambiar la contraseña} o null si la sesión no es válida o ha caducado. */
 function datosSesion(s) {
   const partes = String(s || '').split('.');
-  if (partes.length !== 2 || firmar(partes[0]) !== partes[1]) return '';
+  if (partes.length !== 2 || firmar(partes[0]) !== partes[1]) return null;
   try {
     const d = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0])).getDataAsString());
-    return d.e > Date.now() ? limpiar(d.c) : '';
-  } catch (err) { return ''; }
+    return d.e > Date.now() ? { c: limpiar(d.c), d: d.d ? 1 : 0 } : null;
+  } catch (err) { return null; }
 }
 
 function verificarCorreo(token) {
