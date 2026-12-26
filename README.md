@@ -34,4 +34,4 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
   Para probarlo en local, arrancar el servidor en la carpeta que contiene `asistencia/` y `plataforma/` y abrir `http://localhost:8000/plataforma/`.
 
 ## Estructura
-`index.html` · `config.js` · `css/` (capas tokens/base/componentes/vistas) · `js/` (`main`, `sesion`, `api`, `router`, `estado`, `util`, `vistas/{inicio,lista,admin}`) · `servidor/Codigo.gs`.
+`index.html` · `config.js` · `css/` (capas tokens/base/componentes/vistas) · `js/` (`main`, `sesion`, `api`, `router`, `estado`, `util`, `excel`, `vistas/{inicio,lista,admin,informes}`) · `servidor/Codigo.gs`.

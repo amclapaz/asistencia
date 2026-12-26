@@ -13,7 +13,7 @@
  *                      (entonces cada web pide su propio inicio de sesión).
  *
  * Pestañas de esta hoja (las crea inicializar()):
- *   Actos         Id | Nombre | Inicio | Fin | Convoca | Creado por | Anulado
+ *   Actos         Id | Nombre | Inicio | Fin | Convoca | Creado por | Anulado | Tipo
  *   Asistencias   Acto | Correo | Marca músico | Marca admin | Marcó (admin) | Decisión | Decidió | Hora decisión | Nota
  *   Historial     Fecha | Quién | Acto | Persona | Campo | Valor | Nota        (solo se añade, nunca se borra)
  *   Responsables  Correo | Nombre  (pueden marcar la lista de un acto abierto, sin acceso al resto)
@@ -25,8 +25,9 @@ const CLIENT_ID = '4881905404-6kkjrscd81pip5os0rj33ofmi5bidb1a.apps.googleuserco
 const SESION_HORAS = 12;
 const DEFECTO_ANTES_MIN = 60;
 const DEFECTO_DESPUES_H = 6;
+const TIPOS = ['Procesión', 'Concierto', 'Ensayo', 'Otro'];
 const CAB = {
-  Actos: ['Id', 'Nombre', 'Inicio', 'Fin', 'Convoca', 'Creado por', 'Anulado'],
+  Actos: ['Id', 'Nombre', 'Inicio', 'Fin', 'Convoca', 'Creado por', 'Anulado', 'Tipo'],
   Asistencias: ['Acto', 'Correo', 'Marca músico', 'Marca admin', 'Marcó (admin)', 'Decisión', 'Decidió', 'Hora decisión', 'Nota'],
   Historial: ['Fecha', 'Quién', 'Acto', 'Persona', 'Campo', 'Valor', 'Nota'],
   Responsables: ['Correo', 'Nombre']
@@ -82,7 +83,7 @@ function quienEs(correo) {
 }
 
 // Acciones que modifican la hoja: van de una en una
-const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'anularActo', 'resolver'];
+const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'editarActo', 'anularActo', 'resolver'];
 
 function accion(p, yo) {
   switch (p.accion) {
@@ -90,6 +91,7 @@ function accion(p, yo) {
     case 'lista': return listaActo(p, yo);
     case 'marcarLista': return marcarLista(p, yo);
     case 'crearActo': return soloAdmin(yo) || crearActo(p, yo);
+    case 'editarActo': return soloAdmin(yo) || editarActo(p, yo);
     case 'anularActo': return soloAdmin(yo) || anularActo(p, yo);
     case 'discrepancias': return soloAdmin(yo) || discrepancias();
     case 'resolver': return soloAdmin(yo) || resolver(p, yo);
@@ -139,7 +141,7 @@ function musicosMapa() { // correo -> {nombre, instrumentos[]}
 function leerActos() {
   return leerHoja('Actos').map(f => ({
     id: String(f[0]), nombre: String(f[1]), ini: ms(f[2]), fin: ms(f[3]), convoca: String(f[4] || 'TODOS'),
-    creado: String(f[5] || ''), anulado: clave(f[6]) === 'si'
+    creado: String(f[5] || ''), anulado: clave(f[6]) === 'si', tipo: String(f[7] || '')
   }));
 }
 
@@ -187,7 +189,7 @@ function inicio(yo, sesionNueva) {
   }
   if (yo.admin || yo.responsable) {
     r.actos = actos.filter(a => yo.admin || ventanaAbierta(a, ahora)).sort((a, b) => b.ini - a.ini)
-      .map(a => ({ id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, convoca: a.convoca, anulado: a.anulado, abierto: ventanaAbierta(a, ahora) }));
+      .map(a => ({ id: a.id, nombre: a.nombre, ini: a.ini, fin: a.fin, convoca: a.convoca, tipo: a.tipo, anulado: a.anulado, abierto: ventanaAbierta(a, ahora) }));
   }
   if (yo.admin) {
     const set = {};
@@ -265,7 +267,8 @@ function marcarLista(p, yo) {
 
 // ---------- Actos y discrepancias (solo administradores) ----------
 
-function crearActo(p, yo) {
+/** Valida los datos de un acto (alta o edición). */
+function datosActo(p) {
   const nombre = String(p.nombre || '').trim().slice(0, 80);
   if (!nombre) return { error: 'Escribe el nombre del acto.' };
   const tz = Session.getScriptTimeZone();
@@ -283,10 +286,37 @@ function crearActo(p, yo) {
     if (lista.some(i => !i)) return { error: 'Algún instrumento no existe.' };
     convocatoria = lista.join(';');
   }
+  return { nombre: nombre, ini: ini, fin: fin, convoca: convocatoria, tipo: TIPOS.indexOf(p.tipo) === -1 ? '' : p.tipo };
+}
+
+/** Pestaña Actos, con la cabecera «Tipo» que no tienen las hojas creadas antes. */
+function hojaActos() {
+  const h = hoja('Actos');
+  h.getRange(1, 8).setValue('Tipo');
+  return h;
+}
+
+function crearActo(p, yo) {
+  const d = datosActo(p);
+  if (d.error) return d;
   const id = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
-  hoja('Actos').appendRow([id, nombre, ini, fin, convocatoria, yo.correo, '']);
-  historial(yo.correo, id, '', 'acto creado', nombre, convocatoria);
+  hojaActos().appendRow([id, d.nombre, d.ini, d.fin, d.convoca, yo.correo, '', d.tipo]);
+  historial(yo.correo, id, '', 'acto creado', d.nombre, d.convoca);
   return { ok: true, id: id };
+}
+
+/** Cambia los datos de un acto. Las marcas ya hechas se conservan. */
+function editarActo(p, yo) {
+  const h = hojaActos();
+  const ids = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
+  const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === String(p.acto)) + 1; // 0 si no está
+  if (!fila) return { error: 'Ese acto no existe.' };
+  const d = datosActo(p);
+  if (d.error) return d;
+  h.getRange(fila, 2, 1, 4).setValues([[d.nombre, d.ini, d.fin, d.convoca]]);
+  h.getRange(fila, 8).setValue(d.tipo);
+  historial(yo.correo, String(p.acto), '', 'acto editado', d.nombre, d.convoca);
+  return { ok: true };
 }
 
 function anularActo(p, yo) {
@@ -339,23 +369,30 @@ function resolver(p, yo) {
   return { ok: true, estado: estadoDe(!!a.musico, !!a.admin, a.decision) };
 }
 
+/** Detalle de cada acto ya celebrado; la web calcula con él los totales y aplica los filtros. */
 function resumen() {
   const ahora = Date.now();
-  const m = musicosMapa();
-  const actos = leerActos().filter(a => !a.anulado && a.ini <= ahora);
-  const asist = leerAsist();
-  const filas = Object.values(m).map(per => {
-    let conv = 0, asistio = 0, porCorroborar = 0;
-    actos.forEach(a => {
+  const personas = Object.values(musicosMapa()).sort((a, b) => porClave(a.nombre, b.nombre));
+  const marcas = {};
+  leerAsist().forEach(x => { const k = x.acto + '|' + x.correo; if (!marcas[k]) marcas[k] = x; });
+  const letra = { asistio: 'A', corroborar: 'C', no: 'N' };
+  const detalle = leerActos().filter(a => !a.anulado && a.ini <= ahora).sort((a, b) => b.ini - a.ini).map(a => {
+    const estados = {}; // posición en «personas» -> A, C o N (solo convocados)
+    personas.forEach((per, i) => {
       if (!convoca(a, per)) return;
-      conv++;
-      const f = asist.find(x => x.acto === a.id && x.correo === per.correo) || {};
-      const est = estadoDe(!!f.musico, !!f.admin, f.decision || '');
-      if (est === 'asistio') asistio++; else if (est === 'corroborar') porCorroborar++;
+      const f = marcas[a.id + '|' + per.correo] || {};
+      estados[i] = letra[estadoDe(!!f.musico, !!f.admin, f.decision || '')];
     });
-    return { persona: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', '), convocados: conv, asistidos: asistio, porCorroborar: porCorroborar };
-  }).sort((a, b) => porClave(a.nombre, b.nombre));
-  return { filas: filas, actos: actos.length };
+    return { id: a.id, nombre: a.nombre, ini: a.ini, tipo: a.tipo, estados: estados };
+  });
+  // «filas» y «actos» los sigue usando la web anterior mientras no se publique la nueva
+  const filas = personas.map((per, i) => {
+    const suyos = detalle.map(a => a.estados[i]).filter(e => e);
+    return { persona: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', '), convocados: suyos.length,
+      asistidos: suyos.filter(e => e === 'A').length, porCorroborar: suyos.filter(e => e === 'C').length };
+  });
+  return { filas: filas, actos: detalle.length, detalle: detalle,
+    personas: personas.map(p => ({ correo: p.correo, nombre: p.nombre, instrumentos: p.instrumentos })) };
 }
 
 /** Nombre legible de un correo (músico o administrador); si no se conoce, el propio correo. */

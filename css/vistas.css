@@ -56,6 +56,34 @@
   .resumen { width: 100%; border-collapse: collapse; margin-top: var(--e3); }
   .resumen th, .resumen td { text-align: left; padding: var(--e2); border-bottom: 1px solid var(--borde); }
   .resumen td.num, .resumen th.num { text-align: right; white-space: nowrap; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 0 var(--e2); margin-top: var(--e2); }
+  .filtros > * { flex: 1 1 10rem; }
+  .filtros label { font-size: .9rem; color: var(--suave); }
+  .pestanas { display: flex; flex-wrap: wrap; gap: 0 var(--e2); }
+  .tabla-caja { overflow-x: auto; }
+  .orden { border: 0; background: none; padding: 0; min-height: var(--tap); font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+  .acto-informe { padding: var(--e2) var(--e3); margin-bottom: var(--e2); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-s); }
+  .acto-informe summary { cursor: pointer; min-height: var(--tap); }
+  .acto-informe summary strong { margin-right: var(--e2); }
+  .acto-informe .cifra { display: block; font-weight: 700; }
+  h3 { font-size: 1rem; color: var(--suave); margin: var(--e3) 0 var(--e2); }
+  .cuenta { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--e2) 0; background: var(--fondo); font-weight: 700; }
+  .grupo { font-size: 1rem; margin: var(--e3) 0 var(--e2); }
+  .persona-fila.fallo { border-color: var(--peligro-texto); border-width: 2px; }
+  details.historial > summary::before { content: "▸"; margin-right: var(--e2); }
+  details.historial[open] > summary::before { content: "▾"; }
+  .cuadrante th, .cuadrante td { border-right: 1px solid var(--borde); }
+  .cuadrante td.num, .cuadrante th.num { text-align: center; }
+  .cuadrante tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--superficie); min-width: 9rem; max-width: 12rem; }
+  .cuadrante td small { display: block; }
+  .cuadrante th .enlace-fila { display: block; max-width: 7rem; margin: 0 auto; text-align: center; white-space: normal; font-size: .85rem; }
+  .cuadrante th .enlace-fila small { display: block; font-weight: 400; color: var(--suave); }
+  .marca-acto { display: inline-block; min-width: 1.8rem; border-radius: var(--radio-s); font-weight: 700; text-align: center; }
+  .marca-acto.asistio { background: var(--ok-fondo); color: var(--ok-texto); }
+  .marca-acto.corroborar { background: var(--aviso-fondo); color: var(--texto); }
+  .marca-acto.no { color: var(--peligro-texto); }
+  .paginas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); margin: var(--e3) 0; }
+  .paginas select { width: auto; margin: 0; }
   .enlace-fila { border: 0; background: none; padding: var(--e1) 0; min-height: var(--tap); font: inherit; font-weight: 600; color: var(--enlace); text-align: left; text-decoration: underline; cursor: pointer; }
   .acto-fila .detalle { display: grid; gap: 2px; margin-top: var(--e1); }
   .historial { margin: var(--e2) 0; }
