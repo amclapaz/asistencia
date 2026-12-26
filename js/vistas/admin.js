@@ -1,8 +1,8 @@
 // Pantallas del administrador: actos, discrepancias y ficha de un músico (el resumen está en informes.js).
-import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
+import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar, huella } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
-import { ir, recargar, consultar, pintarBarra } from "../router.js";
+import { ir, recargar, consultar, pintarBarra, fallo } from "../router.js";
 import { guardarDatos } from "../sesion.js";
 
 // ---------- Actos: crear y anular ----------
@@ -12,6 +12,7 @@ export async function pintarActos(c, mio) {
 }
 
 function dibujarActos(c, d) {
+  if (!d.admin) { fallo("Esta pantalla es solo para administradores."); return; }
   c.replaceChildren(botonAtras(), crear("h1", "Actos"));
 
   const f = crear("form", "", "nuevo-acto");
@@ -117,7 +118,16 @@ const hora = t => new Date(t).toLocaleString("es-ES", { day: "numeric", month: "
 
 export async function pintarFicha(c, mio, ruta) {
   c.append(botonAtras(), esqueleto(4));
-  await consultar({ accion: "ficha", persona: ruta.persona }, mio, r => dibujarFicha(c, r));
+  let persona = ruta.persona;
+  if (!persona) { // se llega por un enlace: hay que saber de quién es
+    try {
+      const r = await pedir({ accion: "resumen" });
+      persona = (r.personas.find(p => huella(p.correo) === ruta.huella) || {}).correo;
+    } catch (e) { if (mio === S.turno) fallo(e.message); return; }
+    if (mio !== S.turno) return;
+    if (!persona) { fallo("Ese músico ya no existe."); return; }
+  }
+  await consultar({ accion: "ficha", persona }, mio, r => dibujarFicha(c, r));
 }
 
 function dibujarFicha(c, r) {

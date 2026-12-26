@@ -29,6 +29,7 @@ Control de asistencia a procesiones y conciertos. Web estática (GitHub Pages, m
   Con usuario y contraseña se entra desde cualquier origen.
 - La web local usa el servidor y la hoja REALES. En pruebas, crear un acto «Prueba» y anularlo después.
   Un cambio en `servidor/Codigo.gs` afecta a producción en cuanto se publica versión nueva en Apps Script, aunque la web siga en `develop`.
+- Cada pantalla tiene su dirección (`#/actos`, `#/resumen`, `#/lista/<acto>`, `#/ficha/<id>`). Un enlace pide entrar si no hay sesión en la pestaña y luego abre esa pantalla; los permisos los sigue comprobando el servidor. En la de un músico no va su correo.
 - Las dos webs comparten origen (`amclapaz.github.io`) y sesión (`sessionStorage`): se pasa de una a otra con «Asistencia a actos» y «Partituras» sin volver a entrar, se haya iniciado sesión en cualquiera de las dos; «Salir» cierra ambas.
   Si el servidor rechaza la sesión de partituras, asistencia no la vuelve a usar. Solo funciona en la misma pestaña (no en una nueva).
   Para probarlo en local, arrancar el servidor en la carpeta que contiene `asistencia/` y `plataforma/` y abrir `http://localhost:8000/plataforma/`.
