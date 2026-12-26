@@ -1,5 +1,5 @@
 // Pantallas del administrador: actos, discrepancias y resumen.
-import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras } from "../util.js";
+import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
 import { ir } from "../router.js";
@@ -84,6 +84,8 @@ export async function pintarDiscrepancias(c, mio) {
 }
 
 // ---------- Resumen por músico ----------
+let busquedaResumen = ""; // se conserva al volver de una ficha
+
 export async function pintarResumen(c, mio) {
   c.append(botonAtras("Inicio"), esqueleto(5));
   let r;
@@ -96,6 +98,7 @@ export async function pintarResumen(c, mio) {
   const cab = crear("tr");
   [["Músico", ""], ["Asistidos", "num"], ["Convocados", "num"], ["%", "num"], ["Por corroborar", "num"]].forEach(([h, cl]) => cab.append(crear("th", h, cl)));
   t.append(cab);
+  const filas = [];
   r.filas.forEach(f => {
     const tr = crear("tr");
     const pct = f.convocados ? Math.round(100 * f.asistidos / f.convocados) + " %" : "—";
@@ -106,8 +109,22 @@ export async function pintarResumen(c, mio) {
     n.append(ver, crear("small", " " + f.instrumentos, "nota"));
     tr.append(n, crear("td", String(f.asistidos), "num"), crear("td", String(f.convocados), "num"), crear("td", pct, "num"), crear("td", f.porCorroborar ? String(f.porCorroborar) : "", "num"));
     t.append(tr);
+    filas.push({ el: tr, clave: normalizar(f.nombre + " " + f.instrumentos) });
   });
-  c.append(t);
+
+  const buscador = campo("Buscar por nombre o instrumento…", "Buscar músico");
+  buscador.type = "search";
+  buscador.value = busquedaResumen;
+  const vacio = crear("p", "No hay ningún músico que coincida.", "nota");
+  const filtrar = () => {
+    busquedaResumen = buscador.value;
+    const q = normalizar(busquedaResumen.trim());
+    filas.forEach(x => { x.el.hidden = !x.clave.includes(q); });
+    vacio.hidden = filas.some(x => !x.el.hidden);
+  };
+  buscador.oninput = filtrar;
+  filtrar();
+  c.append(buscador, t, vacio);
 }
 
 // ---------- Ficha de un músico: todos sus actos con el detalle, y su historial de cambios ----------
