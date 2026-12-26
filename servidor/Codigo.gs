@@ -18,7 +18,8 @@
  *   Historial     Fecha | Quién | Acto | Persona | Campo | Valor | Nota        (solo se añade, nunca se borra)
  *   Responsables  Correo | Nombre  (pueden marcar la lista de un acto abierto, sin acceso al resto)
  *
- * Estado = f(marca del músico, marca del admin); la decisión del admin, si existe, prevalece.
+ * Estado: la marca del admin o responsable basta para «asistió»; solo la del músico queda «por corroborar».
+ * La decisión del admin, si existe, prevalece.
  */
 const CLIENT_ID = '4881905404-6kkjrscd81pip5os0rj33ofmi5bidb1a.apps.googleusercontent.com'; // público (también va en config.js)
 const SESION_HORAS = 12;
@@ -55,9 +56,14 @@ function doPost(e) {
     if (!yo) return responder({ error: correo + ' no está dado de alta.' });
 
     if (p.accion) {
+      if (ESCRITURAS.indexOf(p.accion) === -1) return responder(accion(p, yo)); // las consultas no hacen cola
       const cerrojo = LockService.getScriptLock();
       cerrojo.waitLock(20000);
-      try { return responder(accion(p, yo)); } finally { cerrojo.releaseLock(); }
+      try {
+        const r = accion(p, yo);
+        SpreadsheetApp.flush(); // que quede escrito antes de dejar pasar al siguiente
+        return responder(r);
+      } finally { cerrojo.releaseLock(); }
     }
     return responder(inicio(yo, sesionNueva));
   } catch (err) {
@@ -74,6 +80,9 @@ function quienEs(correo) {
   const nombre = (filas[0] && filas[0][2]) || (admin && admin[1]) || correo;
   return { correo: correo, nombre: String(nombre), musico: filas.length > 0, admin: !!admin, responsable: resp };
 }
+
+// Acciones que modifican la hoja: van de una en una
+const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'anularActo', 'resolver'];
 
 function accion(p, yo) {
   switch (p.accion) {
@@ -97,8 +106,8 @@ function soloAdmin(yo) { return yo.admin ? null : { error: 'Esta acción es solo
 function estadoDe(musico, admin, decision) {
   if (decision === 'SI') return 'asistio';
   if (decision === 'NO') return 'no';
-  if (musico && admin) return 'asistio';
-  if (musico || admin) return 'corroborar';
+  if (admin) return 'asistio';
+  if (musico) return 'corroborar';
   return 'no';
 }
 
@@ -457,7 +466,11 @@ let _libroP = null;
 function libroPartituras() { return _libroP || (_libroP = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('PARTITURAS_ID'))); }
 
 /** Filas (sin cabecera) de una pestaña de la hoja Partituras, todo como texto. Solo lectura. */
+const _partituras = {}; // se lee una vez por petición: no se vuelve a leer mientras se tiene el cerrojo
 function leerPartituras(nombre) {
+  return _partituras[nombre] || (_partituras[nombre] = leerPestana(nombre));
+}
+function leerPestana(nombre) {
   const h = libroPartituras().getSheetByName(nombre);
   if (!h || h.getLastRow() < 2) return [];
   return h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).getValues()

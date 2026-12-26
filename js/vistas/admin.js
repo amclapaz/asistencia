@@ -60,13 +60,12 @@ export async function pintarDiscrepancias(c, mio) {
   catch (e) { if (mio === S.turno) estado(e.message, "error"); return; }
   if (mio !== S.turno) return;
   c.replaceChildren(botonAtras("Inicio"), crear("h1", "Discrepancias"));
-  c.append(crear("p", "Solo una de las dos partes ha marcado. Tu decisión es la definitiva y las marcas originales se conservan.", "nota"));
+  c.append(crear("p", "El músico marcó «Estoy aquí» pero no está marcado en la lista. Tu decisión es la definitiva y las marcas originales se conservan.", "nota"));
   if (!r.discrepancias.length) c.append(crear("p", "No hay nada por corroborar.", "msg ok"));
   r.discrepancias.forEach(x => {
     const fila = crear("div", "", "acto-fila");
     const info = crear("div", "", "info");
-    const quien = x.musico && !x.admin ? "Marcó el músico, no el administrador" : "Marcó el administrador, no el músico";
-    info.append(crear("strong", x.nombre), crear("small", x.actoNombre + " · " + fechaHora(x.ini) + " · " + quien + (x.cerrado ? "" : " · plazo abierto")));
+    info.append(crear("strong", x.nombre), crear("small", x.actoNombre + " · " + fechaHora(x.ini) + (x.cerrado ? "" : " · plazo abierto")));
     const nota = campo("Nota (opcional)", "Nota de la decisión"); nota.maxLength = 300;
     const bt = crear("div", "", "botones");
     [["Asistió", "SI", "accion"], ["No asistió", "NO", "accion gris"]].forEach(([t, dec, cl]) => {
