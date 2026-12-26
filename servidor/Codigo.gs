@@ -83,7 +83,7 @@ function quienEs(correo) {
 }
 
 // Acciones que modifican la hoja: van de una en una
-const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'anularActo', 'resolver'];
+const ESCRITURAS = ['marcar', 'marcarLista', 'crearActo', 'editarActo', 'anularActo', 'resolver'];
 
 function accion(p, yo) {
   switch (p.accion) {
@@ -91,6 +91,7 @@ function accion(p, yo) {
     case 'lista': return listaActo(p, yo);
     case 'marcarLista': return marcarLista(p, yo);
     case 'crearActo': return soloAdmin(yo) || crearActo(p, yo);
+    case 'editarActo': return soloAdmin(yo) || editarActo(p, yo);
     case 'anularActo': return soloAdmin(yo) || anularActo(p, yo);
     case 'discrepancias': return soloAdmin(yo) || discrepancias();
     case 'resolver': return soloAdmin(yo) || resolver(p, yo);
@@ -266,7 +267,8 @@ function marcarLista(p, yo) {
 
 // ---------- Actos y discrepancias (solo administradores) ----------
 
-function crearActo(p, yo) {
+/** Valida los datos de un acto (alta o edición). */
+function datosActo(p) {
   const nombre = String(p.nombre || '').trim().slice(0, 80);
   if (!nombre) return { error: 'Escribe el nombre del acto.' };
   const tz = Session.getScriptTimeZone();
@@ -284,13 +286,37 @@ function crearActo(p, yo) {
     if (lista.some(i => !i)) return { error: 'Algún instrumento no existe.' };
     convocatoria = lista.join(';');
   }
-  const id = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
-  const tipo = TIPOS.indexOf(p.tipo) === -1 ? '' : p.tipo;
+  return { nombre: nombre, ini: ini, fin: fin, convoca: convocatoria, tipo: TIPOS.indexOf(p.tipo) === -1 ? '' : p.tipo };
+}
+
+/** Pestaña Actos, con la cabecera «Tipo» que no tienen las hojas creadas antes. */
+function hojaActos() {
   const h = hoja('Actos');
-  h.getRange(1, 8).setValue('Tipo'); // las hojas creadas antes no tienen esta cabecera
-  h.appendRow([id, nombre, ini, fin, convocatoria, yo.correo, '', tipo]);
-  historial(yo.correo, id, '', 'acto creado', nombre, convocatoria);
+  h.getRange(1, 8).setValue('Tipo');
+  return h;
+}
+
+function crearActo(p, yo) {
+  const d = datosActo(p);
+  if (d.error) return d;
+  const id = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  hojaActos().appendRow([id, d.nombre, d.ini, d.fin, d.convoca, yo.correo, '', d.tipo]);
+  historial(yo.correo, id, '', 'acto creado', d.nombre, d.convoca);
   return { ok: true, id: id };
+}
+
+/** Cambia los datos de un acto. Las marcas ya hechas se conservan. */
+function editarActo(p, yo) {
+  const h = hojaActos();
+  const ids = h.getRange(1, 1, Math.max(h.getLastRow(), 1), 1).getValues();
+  const fila = ids.findIndex((f, n) => n > 0 && String(f[0]) === String(p.acto)) + 1; // 0 si no está
+  if (!fila) return { error: 'Ese acto no existe.' };
+  const d = datosActo(p);
+  if (d.error) return d;
+  h.getRange(fila, 2, 1, 4).setValues([[d.nombre, d.ini, d.fin, d.convoca]]);
+  h.getRange(fila, 8).setValue(d.tipo);
+  historial(yo.correo, String(p.acto), '', 'acto editado', d.nombre, d.convoca);
+  return { ok: true };
 }
 
 function anularActo(p, yo) {

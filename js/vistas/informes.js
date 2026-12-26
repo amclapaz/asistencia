@@ -1,12 +1,13 @@
-// Resumen de asistencia (solo administradores): por músico, por acto y por cuerda, con filtros y exportación.
+// Resumen de asistencia (solo administradores): cuadrante músico × acto, por músico, por acto y por cuerda, con filtros y exportación.
 // El servidor manda una vez el detalle de cada acto; los filtros y totales se calculan aquí, al instante.
 import { crear, boton, campo, esqueleto, estado, fechaHora, botonAtras, normalizar } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
 import { ir } from "../router.js";
+import { crearExcel } from "../excel.js";
 
 // Se conserva al volver de una ficha o de una lista
-const vista = { pestana: "musicos", periodo: "anio", desde: "", hasta: "", tipo: "", busca: "", orden: "nombre", inverso: false };
+const vista = { pestana: "cuadrante", pagina: 0, porPagina: 25, periodo: "anio", desde: "", hasta: "", tipo: "", busca: "", orden: "nombre", inverso: false };
 
 const SIN_TIPO = "Sin tipo";
 const porcentaje = (a, b) => b ? Math.round(100 * a / b) : null;
@@ -30,13 +31,14 @@ function sumar(c, e) { c.convocados++; if (e === "A") c.asistidos++; else if (e 
 
 /** Totales por músico, por acto y por cuerda. Quien toca dos instrumentos cuenta en las dos cuerdas. */
 function calcular(personas, actos) {
-  const musicos = personas.map(p => ({ correo: p.correo, nombre: p.nombre, instrumentos: p.instrumentos.join(", "), ...cuenta() }));
+  const musicos = personas.map(p => ({ correo: p.correo, nombre: p.nombre, instrumentos: p.instrumentos.join(", "), marcas: {}, ...cuenta() }));
   const cuerdas = {};
   const porActo = actos.map(a => {
     const x = { id: a.id, nombre: a.nombre, ini: a.ini, tipo: a.tipo || SIN_TIPO, ...cuenta(), cuerdas: {}, faltan: [], dudosos: [] };
     Object.entries(a.estados).forEach(([i, e]) => {
       const p = personas[i];
       sumar(musicos[i], e); sumar(x, e);
+      musicos[i].marcas[a.id] = e;
       p.instrumentos.forEach(ins => {
         sumar(cuerdas[ins] || (cuerdas[ins] = { nombre: ins, ...cuenta() }), e);
         sumar(x.cuerdas[ins] || (x.cuerdas[ins] = cuenta()), e);
@@ -55,15 +57,14 @@ function ordenar(filas) {
     || a.nombre.localeCompare(b.nombre, "es"));
 }
 
-/** CSV que Excel en español abre directamente (separador ";" y marca UTF-8). */
-function descargar(nombre, filas) {
-  // Un texto que empiece por = + - @ se ejecutaría como fórmula: se le antepone un apóstrofo
-  const celda = v => { const t = String(v ?? ""); return '"' + (/^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + filas.map(f => f.map(celda).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+function descargar(nombre, filas, opciones) {
+  const url = URL.createObjectURL(crearExcel(filas, opciones));
   const a = crear("a"); a.href = url; a.download = nombre;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+const MARCA = { A: ["✓", "asistio", "Asistió", "Sí"], N: ["✗", "no", "No asistió", "No"], C: ["?", "corroborar", "Por corroborar", "?"] };
 
 function selector(etiqueta, opciones, valor) {
   const s = crear("select");
@@ -106,7 +107,7 @@ export async function pintarResumen(c, mio) {
   const tipo = selector("Tipo de acto", [["", "Todos los tipos"], ...tipos.map(t => [t, t])], vista.tipo);
   const fecha = (etiqueta, clave) => {
     const l = crear("label", etiqueta), i = crear("input");
-    i.type = "date"; i.value = vista[clave]; i.onchange = () => { vista[clave] = i.value; pintar(); };
+    i.type = "date"; i.value = vista[clave]; i.onchange = () => { vista[clave] = i.value; vista.pagina = 0; pintar(); };
     l.append(i);
     return l;
   };
@@ -116,7 +117,7 @@ export async function pintarResumen(c, mio) {
   filtros.append(periodo, tipo);
 
   const pestanas = crear("div", "", "pestanas");
-  const botones = [["musicos", "Músicos"], ["actos", "Actos"], ["cuerdas", "Cuerdas"]].map(([id, texto]) => {
+  const botones = [["cuadrante", "Cuadrante"], ["musicos", "Músicos"], ["actos", "Actos"], ["cuerdas", "Cuerdas"]].map(([id, texto]) => {
     const b = boton(texto, "accion gris");
     b.onclick = () => { vista.pestana = id; pintar(); };
     pestanas.append(b);
@@ -128,10 +129,10 @@ export async function pintarResumen(c, mio) {
   const exportar = boton("Exportar a Excel", "accion gris", "descargar");
   c.append(filtros, fechas, pestanas, nota, caja, exportar);
 
-  let csv = [];
-  periodo.onchange = () => { vista.periodo = periodo.value; pintar(); };
-  tipo.onchange = () => { vista.tipo = tipo.value; pintar(); };
-  exportar.onclick = () => descargar("asistencia-" + vista.pestana + "-" + dia(Date.now()) + ".csv", csv);
+  let hojaExcel = [], fijas = 1;
+  periodo.onchange = () => { vista.periodo = periodo.value; vista.pagina = 0; pintar(); };
+  tipo.onchange = () => { vista.tipo = tipo.value; vista.pagina = 0; pintar(); };
+  exportar.onclick = () => descargar("asistencia-" + vista.pestana + "-" + dia(Date.now()) + ".xlsx", hojaExcel, { columnasFijas: fijas });
 
   function pintar() {
     fechas.hidden = vista.periodo !== "fechas";
@@ -139,9 +140,69 @@ export async function pintarResumen(c, mio) {
     const d = calcular(r.personas, actosFiltrados(r.detalle));
     nota.textContent = d.actos.length + (d.actos.length === 1 ? " acto celebrado" : " actos celebrados") + " con estos filtros. Solo cuentan los actos a los que cada persona estaba convocada.";
     caja.replaceChildren();
+    fijas = 1;
     exportar.hidden = !d.actos.length;
     if (!d.actos.length) return;
-    ({ musicos: pintarMusicos, actos: pintarPorActo, cuerdas: pintarCuerdas })[vista.pestana](d);
+    ({ cuadrante: pintarCuadrante, musicos: pintarMusicos, actos: pintarPorActo, cuerdas: pintarCuerdas })[vista.pestana](d);
+  }
+
+  /** Músicos en filas y actos en columnas (del más antiguo al más reciente), paginado por músicos. */
+  function pintarCuadrante(d) {
+    const actos = [...d.actos].sort((a, b) => a.ini - b.ini);
+    const buscador = campo("Buscar por nombre o instrumento…", "Buscar músico");
+    buscador.type = "search";
+    buscador.value = vista.busca;
+    const lista = crear("div");
+
+    const filas = () => {
+      const q = normalizar(vista.busca.trim());
+      const visibles = d.musicos.filter(m => normalizar(m.nombre + " " + m.instrumentos).includes(q));
+      const paginas = Math.max(1, Math.ceil(visibles.length / vista.porPagina));
+      vista.pagina = Math.min(vista.pagina, paginas - 1);
+
+      const cabeceras = ["Músico", ...actos.map(a => {
+        const b = enlace("", { v: "lista", acto: a.id });
+        b.append(crear("span", a.nombre), crear("small", new Date(a.ini).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit" })));
+        b.title = a.nombre;
+        return b;
+      }), "Asistidos", "%"];
+      const cuerpo = visibles.slice(vista.pagina * vista.porPagina, (vista.pagina + 1) * vista.porPagina).map(m => [
+        [enlace(m.nombre, { v: "ficha", persona: m.correo }), crear("small", m.instrumentos, "nota")],
+        ...actos.map(a => {
+          const marca = MARCA[m.marcas[a.id]];
+          if (!marca) return "";
+          const s = crear("span", marca[0], "marca-acto " + marca[1]);
+          s.title = marca[2];
+          s.setAttribute("aria-label", marca[2]);
+          return s;
+        }),
+        m.asistidos + "/" + m.convocados, conSigno(m.pct)]);
+
+      const t = tabla(cabeceras, cuerpo);
+      t.querySelector("table").classList.add("cuadrante");
+
+      const paso = (texto, salto) => {
+        const b = boton(texto, "accion gris");
+        b.disabled = vista.pagina + salto < 0 || vista.pagina + salto >= paginas;
+        b.onclick = () => { vista.pagina += salto; filas(); };
+        return b;
+      };
+      const cuantos = selector("Músicos por página", [["10", "10 por página"], ["25", "25 por página"], ["50", "50 por página"], ["1000", "Todos"]], String(vista.porPagina));
+      cuantos.onchange = () => { vista.porPagina = Number(cuantos.value); vista.pagina = 0; filas(); };
+      const pie = crear("div", "", "paginas");
+      pie.append(paso("Anterior", -1), crear("span", "Página " + (vista.pagina + 1) + " de " + paginas + " · " + visibles.length + " músicos"), paso("Siguiente", 1), cuantos);
+
+      lista.replaceChildren(...(visibles.length ? [t, pie] : [crear("p", "No hay ningún músico que coincida.", "nota")]));
+
+      // Al Excel va todo lo filtrado, no solo la página que se ve
+      hojaExcel = [["Músico", "Instrumentos", ...actos.map(a => a.nombre + " (" + new Date(a.ini).toLocaleDateString("es-ES") + ")"), "Asistidos", "Convocados", "%"],
+        ...visibles.map(m => [m.nombre, m.instrumentos, ...actos.map(a => MARCA[m.marcas[a.id]]?.[3] ?? ""), m.asistidos, m.convocados, m.pct]),
+        ["Total asistentes", "", ...actos.map(a => visibles.filter(m => m.marcas[a.id] === "A").length)]];
+    };
+    fijas = 2;
+    buscador.oninput = () => { vista.busca = buscador.value; vista.pagina = 0; filas(); };
+    caja.append(buscador, crear("p", "✓ asistió · ✗ no asistió · ? por corroborar · vacío: no convocado. Desliza de lado para ver más actos.", "nota"), lista);
+    filas();
   }
 
   function pintarMusicos(d) {
@@ -162,7 +223,7 @@ export async function pintarResumen(c, mio) {
         ? tabla(cabeceras, visibles.map(m => [[enlace(m.nombre, { v: "ficha", persona: m.correo }), crear("small", " " + m.instrumentos, "nota")],
           String(m.asistidos), String(m.convocados), conSigno(m.pct), m.porCorroborar ? String(m.porCorroborar) : ""]))
         : crear("p", "No hay ningún músico que coincida.", "nota"));
-      csv = [["Músico", "Instrumentos", "Asistidos", "Convocados", "%", "Por corroborar"],
+      hojaExcel = [["Músico", "Instrumentos", "Asistidos", "Convocados", "%", "Por corroborar"],
         ...visibles.map(m => [m.nombre, m.instrumentos, m.asistidos, m.convocados, m.pct, m.porCorroborar])];
     };
     buscador.oninput = () => { vista.busca = buscador.value; filas(); };
@@ -183,7 +244,7 @@ export async function pintarResumen(c, mio) {
       det.append(enlace("Ver lista", { v: "lista", acto: a.id }));
       caja.append(det);
     });
-    csv = [["Acto", "Fecha", "Tipo", "Asistidos", "Convocados", "%", "Por corroborar", "No asistieron"],
+    hojaExcel = [["Acto", "Fecha", "Tipo", "Asistidos", "Convocados", "%", "Por corroborar", "No asistieron"],
       ...d.actos.map(a => [a.nombre, dia(a.ini), a.tipo, a.asistidos, a.convocados, a.pct, a.porCorroborar, a.faltan.join(", ")])];
   }
 
@@ -191,7 +252,7 @@ export async function pintarResumen(c, mio) {
     caja.append(tabla(["Cuerda", "Asistencias", "Convocatorias", "%"],
       d.cuerdas.map(x => [x.nombre, String(x.asistidos), String(x.convocados), conSigno(x.pct)])),
       crear("p", "Quien toca dos instrumentos cuenta en las dos cuerdas.", "nota"));
-    csv = [["Cuerda", "Asistencias", "Convocatorias", "%"], ...d.cuerdas.map(x => [x.nombre, x.asistidos, x.convocados, x.pct])];
+    hojaExcel = [["Cuerda", "Asistencias", "Convocatorias", "%"], ...d.cuerdas.map(x => [x.nombre, x.asistidos, x.convocados, x.pct])];
   }
 
   pintar();

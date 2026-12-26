@@ -1,5 +1,5 @@
 // Pantallas del administrador: actos, discrepancias y ficha de un músico (el resumen está en informes.js).
-import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras } from "../util.js";
+import { crear, boton, campo, esqueleto, estado, fechaHora, insigniaEstado, botonAtras, normalizar } from "../util.js";
 import { S } from "../estado.js";
 import { pedir } from "../api.js";
 import { ir } from "../router.js";
@@ -27,13 +27,33 @@ export async function pintarActos(c, mio) {
   const marcas = d.instrumentos.map(i => { const l = crear("label", "", "check"); const k = crear("input"); k.type = "checkbox"; k.value = i; l.append(k, " " + i); checks.append(l); return k; });
   chkTodos.onchange = () => { checks.hidden = chkTodos.checked; };
   const ok = boton("Crear acto", "accion"); ok.type = "submit";
-  f.append(nombre, lab("Tipo de acto", tipo), lab("Inicio", ini), lab("Fin", fin), todos, checks, ok);
+  const cancelar = boton("Cancelar", "accion gris"); cancelar.type = "button"; cancelar.hidden = true;
+  const titulo = crear("h2", "Nuevo acto");
+  f.append(titulo, nombre, lab("Tipo de acto", tipo), lab("Inicio", ini), lab("Fin", fin), todos, checks, ok, cancelar);
+
+  let editando = ""; // id del acto que se está editando; vacío al crear
+  const local = t => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const rellenar = a => {
+    f.reset();
+    editando = a ? a.id : "";
+    titulo.textContent = a ? "Editar «" + a.nombre + "»" : "Nuevo acto";
+    ok.querySelector(".txt").textContent = a ? "Guardar cambios" : "Crear acto";
+    cancelar.hidden = !a;
+    if (a) {
+      nombre.value = a.nombre; tipo.value = a.tipo || ""; ini.value = local(a.ini); fin.value = local(a.fin);
+      chkTodos.checked = a.convoca === "TODOS";
+      const convocados = a.convoca.split(";").map(normalizar);
+      marcas.forEach(k => { k.checked = !chkTodos.checked && convocados.includes(normalizar(k.value)); });
+    }
+    checks.hidden = chkTodos.checked;
+  };
+  cancelar.onclick = () => { rellenar(null); estado(); };
   f.onsubmit = async ev => {
     ev.preventDefault();
     const convoca = chkTodos.checked ? [] : marcas.filter(k => k.checked).map(k => k.value);
     if (!chkTodos.checked && !convoca.length) { estado("Elige al menos un instrumento.", "error"); return; }
-    ok.disabled = true; estado("Creando…", "cargando");
-    try { await pedir({ accion: "crearActo", nombre: nombre.value, tipo: tipo.value, inicio: ini.value, fin: fin.value, convoca }); ir({ v: "actos" }); }
+    ok.disabled = true; estado("Guardando…", "cargando");
+    try { await pedir({ accion: editando ? "editarActo" : "crearActo", acto: editando, nombre: nombre.value, tipo: tipo.value, inicio: ini.value, fin: fin.value, convoca }); ir({ v: "actos" }); }
     catch (e) { ok.disabled = false; estado(e.message, "error"); }
   };
   c.append(f, crear("h2", "Actos creados"));
@@ -49,7 +69,11 @@ export async function pintarActos(c, mio) {
       try { await pedir({ accion: "anularActo", acto: a.id, anulado: !a.anulado }); ir({ v: "actos" }); }
       catch (e) { b.disabled = false; estado(e.message, "error"); }
     };
-    fila.append(info, b);
+    const editar = boton("Editar", "peque");
+    editar.onclick = () => { rellenar(a); f.scrollIntoView({ behavior: "smooth" }); };
+    const bt = crear("div", "", "botones");
+    bt.append(editar, b);
+    fila.append(info, bt);
     c.append(fila);
   });
 }
