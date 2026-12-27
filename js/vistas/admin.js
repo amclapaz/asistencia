@@ -176,7 +176,7 @@ function dibujarDiscrepancias(c, r) {
   });
 }
 
-// ---------- Ficha de un músico: todos sus actos con el detalle, y su historial de cambios ----------
+// ---------- Ficha de un músico: todos sus actos con el detalle ----------
 const hora = t => new Date(t).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export async function pintarFicha(c, mio, ruta) {
@@ -217,15 +217,6 @@ function dibujarFicha(c, r) {
   };
   filtro.onchange = pintarFilas;
   pintarFilas();
-
-  c.append(crear("h2", "Historial de cambios"));
-  if (!r.cambios.length) c.append(crear("p", "Sin cambios registrados.", "nota"));
-  else {
-    const d = crear("details", "", "historial");
-    d.append(crear("summary", r.cambios.length + " cambios (los más recientes primero)"));
-    r.cambios.forEach(x => d.append(crear("p", hora(x.fecha) + " · " + x.quien + " · " + x.acto + " · " + x.campo + ": " + x.valor + (x.nota ? " (" + x.nota + ")" : ""), "nota")));
-    c.append(d);
-  }
 }
 
 function filaFicha(f) {

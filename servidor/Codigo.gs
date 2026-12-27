@@ -452,7 +452,7 @@ function nombreDe(correo) {
   return c ? (_nombres[c] || c) : '';
 }
 
-/** Ficha de un músico: todos sus actos con el detalle de cada marca y decisión, y su historial de cambios. */
+/** Ficha de un músico: todos sus actos con el detalle de cada marca y decisión. */
 function ficha(p) {
   const per = musicosMapa()[limpiar(p.persona)];
   if (!per) return { error: 'Esa persona no existe.' };
@@ -468,15 +468,10 @@ function ficha(p) {
   });
   const cuentan = filas.filter(f => f.celebrado);
   const total = e => cuentan.filter(f => f.estado === e).length;
-  const nombreActo = {}; leerActos(true).forEach(a => { nombreActo[a.id] = a.nombre; });
-  const cambios = leerHoja('Historial').filter(r => limpiar(r[3]) === per.correo).map(r => ({
-    fecha: ms(r[0]), quien: nombreDe(r[1]), acto: nombreActo[String(r[2])] || String(r[2]),
-    campo: String(r[4]), valor: String(r[5]), nota: String(r[6] || '')
-  })).sort((a, b) => b.fecha - a.fecha).slice(0, 200);
   return {
     persona: { correo: per.correo, nombre: per.nombre, instrumentos: per.instrumentos.join(', ') },
     totales: { convocados: cuentan.length, asistio: total('asistio'), corroborar: total('corroborar'), no: total('no') },
-    filas: filas, cambios: cambios
+    filas: filas
   };
 }
 

@@ -96,7 +96,7 @@
   .pestana { flex: 1; min-width: 0; min-height: 38px; padding: 0 2px; font: inherit; font-size: .85rem; font-weight: 600; color: var(--suave);
     background: none; border: 0; border-radius: var(--radio-s); cursor: pointer; }
   .pestana[aria-pressed="true"] { background: var(--superficie); color: var(--enlace); box-shadow: var(--sombra); }
-  .exportar { margin-top: var(--e3); }
+  .descargas { display: flex; flex-wrap: wrap; gap: var(--e2); margin-top: var(--e3); }
   .tabla-caja { overflow-x: auto; }
   /* Músicos: nombre en una línea (lo que sobra se recorta) y sus cifras debajo */
   .busca-fila { display: flex; gap: var(--e2); }

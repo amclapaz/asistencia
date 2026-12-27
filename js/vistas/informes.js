@@ -1,6 +1,6 @@
 // Resumen de asistencia (solo administradores): cuadrante músico × acto, por músico, por acto y por cuerda, con filtros y exportación.
 // El servidor manda una vez el detalle de cada acto; los filtros y totales se calculan aquí, al instante.
-import { crear, boton, campo, esqueleto, estado, fechaHora, botonAtras, normalizar } from "../util.js";
+import { crear, boton, campo, esqueleto, estado, mensaje, fechaHora, botonAtras, normalizar } from "../util.js";
 import { ir, consultar } from "../router.js";
 import { crearExcel } from "../excel.js";
 
@@ -12,7 +12,7 @@ const porcentaje = (a, b) => b ? Math.round(100 * a / b) : null;
 const conSigno = p => p === null ? "—" : p + " %";
 const dia = t => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
-function actosFiltrados(actos) {
+function actosFiltrados(actos, tipo = vista.tipo) {
   const anio = new Date().getFullYear();
   const [desde, hasta] = {
     anio: [anio + "-01-01", anio + "-12-31"],
@@ -21,7 +21,7 @@ function actosFiltrados(actos) {
     fechas: [vista.desde, vista.hasta]
   }[vista.periodo];
   return actos.filter(a => (!desde || dia(a.ini) >= desde) && (!hasta || dia(a.ini) <= hasta)
-    && (!vista.tipo || (a.tipo || SIN_TIPO) === vista.tipo));
+    && (!tipo || (a.tipo || SIN_TIPO) === tipo));
 }
 
 const cuenta = () => ({ convocados: 0, asistidos: 0, porCorroborar: 0 });
@@ -47,6 +47,13 @@ function calcular(personas, actos) {
   });
   [...musicos, ...porActo, ...Object.values(cuerdas)].forEach(x => { x.pct = porcentaje(x.asistidos, x.convocados); });
   return { musicos, actos: porActo, cuerdas: Object.values(cuerdas).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")) };
+}
+
+/** Hoja del cuadrante: músicos en filas, actos en columnas (del más antiguo al más reciente) con Sí / No / ?. */
+function hojaCuadrante(musicos, actos) {
+  return [["Músico", "Instrumentos", ...actos.map(a => a.nombre + " (" + new Date(a.ini).toLocaleDateString("es-ES") + ")"), "Asistidos", "Convocados", "%"],
+    ...musicos.map(m => [m.nombre, m.instrumentos, ...actos.map(a => MARCA[m.marcas[a.id]]?.[3] ?? ""), m.asistidos, m.convocados, m.pct]),
+    ["Total asistentes", "", ...actos.map(a => musicos.filter(m => m.marcas[a.id] === "A").length)]];
 }
 
 const ORDENES = {
@@ -127,14 +134,29 @@ function dibujarResumen(c, r) {
   const nota = crear("p", "", "nota");
   const caja = crear("div");
   const exportar = boton("Exportar a Excel", "peque suave exportar", "descargar");
-  c.append(filtros, fechas, pestanas, nota, caja, exportar);
+  // Para la asignación económica: todos los músicos y solo las procesiones del periodo, sin depender del tipo ni del buscador
+  const liquidacion = boton("Liquidación de procesiones", "peque suave", "descargar");
+  const descargas = crear("div", "", "descargas");
+  descargas.append(exportar, liquidacion);
+  const aviso = crear("p");
+  c.append(filtros, fechas, pestanas, nota, caja, descargas, aviso);
 
   let hojaExcel = [], fijas = 1;
   periodo.onchange = () => { vista.periodo = periodo.value; vista.pagina = 0; pintar(); };
   tipo.onchange = () => { vista.tipo = tipo.value; vista.pagina = 0; pintar(); };
   exportar.onclick = () => descargar("asistencia-" + vista.pestana + "-" + dia(Date.now()) + ".xlsx", hojaExcel, { columnasFijas: fijas });
 
+  const procesiones = () => actosFiltrados(r.detalle, "Procesión").sort((a, b) => a.ini - b.ini);
+  liquidacion.onclick = () => {
+    const actos = procesiones(), d = calcular(r.personas, actos);
+    descargar("procesiones-" + dia(Date.now()) + ".xlsx", hojaCuadrante(d.musicos, actos), { columnasFijas: 2 });
+    const dudas = d.actos.reduce((n, a) => n + a.porCorroborar, 0);
+    mensaje(aviso, dudas ? "Hay " + dudas + (dudas === 1 ? " marca" : " marcas") + " por validar (?): no cuentan como asistidas. Revísalas antes de pagar." : "", "aviso");
+  };
+
   function pintar() {
+    mensaje(aviso);
+    liquidacion.hidden = !procesiones().length;
     fechas.hidden = vista.periodo !== "fechas";
     botones.forEach(x => { x.b.setAttribute("aria-pressed", x.id === vista.pestana); });
     const d = calcular(r.personas, actosFiltrados(r.detalle));
@@ -201,9 +223,7 @@ function dibujarResumen(c, r) {
       lista.replaceChildren(...(visibles.length ? [t, pie] : [crear("p", "No hay ningún músico que coincida.", "nota")]));
 
       // Al Excel va todo lo filtrado, no solo la página que se ve
-      hojaExcel = [["Músico", "Instrumentos", ...actos.map(a => a.nombre + " (" + new Date(a.ini).toLocaleDateString("es-ES") + ")"), "Asistidos", "Convocados", "%"],
-        ...visibles.map(m => [m.nombre, m.instrumentos, ...actos.map(a => MARCA[m.marcas[a.id]]?.[3] ?? ""), m.asistidos, m.convocados, m.pct]),
-        ["Total asistentes", "", ...actos.map(a => visibles.filter(m => m.marcas[a.id] === "A").length)]];
+      hojaExcel = hojaCuadrante(visibles, actos);
     };
     fijas = 2;
     buscador.oninput = () => { vista.busca = buscador.value; vista.pagina = 0; filas(); };
